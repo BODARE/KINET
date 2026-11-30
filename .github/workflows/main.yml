@@ -1,1 +1,111 @@
-.github/workflows/build.yml
+name: Build Kinet Test app
+
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Get the code
+        uses: actions/checkout@v4
+
+      - name: Put files into Android folders
+        run: |
+          set -e
+          J=app/src/main/java/app/kinet/test
+          R=app/src/main/res
+          mkdir -p $J $R/values $R/drawable $R/mipmap-anydpi-v26
+          for f in MainActivity Net Privacy SecureChannel ShareActivity ShareService Ui ViewActivity; do
+            if [ -f "$f.java" ]; then mv "$f.java" "$J/"; fi
+          done
+          if [ -f AndroidManifest.xml ]; then mv AndroidManifest.xml app/src/main/; fi
+          if [ -f colors.xml ]; then mv colors.xml $R/values/; fi
+          if [ -f ic_launcher.xml ]; then mv ic_launcher.xml $R/mipmap-anydpi-v26/; fi
+          for f in ic_kinet_full ic_kinet_small ic_launcher_fg; do
+            if [ -f "$f.xml" ]; then mv "$f.xml" $R/drawable/; fi
+          done
+          cat > settings.gradle <<'EOF'
+          pluginManagement {
+              repositories {
+                  google()
+                  mavenCentral()
+                  gradlePluginPortal()
+              }
+          }
+          dependencyResolutionManagement {
+              repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
+              repositories {
+                  google()
+                  mavenCentral()
+              }
+          }
+          rootProject.name = "KinetTest"
+          include ':app'
+          EOF
+          cat > build.gradle <<'EOF'
+          plugins {
+              id 'com.android.application' version '8.5.2' apply false
+          }
+          EOF
+          cat > gradle.properties <<'EOF'
+          org.gradle.jvmargs=-Xmx2048m -Dfile.encoding=UTF-8
+          android.useAndroidX=false
+          android.nonTransitiveRClass=true
+          EOF
+          cat > app/build.gradle <<'EOF'
+          plugins {
+              id 'com.android.application'
+          }
+          android {
+              namespace 'app.kinet.test'
+              compileSdk 34
+              defaultConfig {
+                  applicationId "app.kinet.test"
+                  minSdk 26
+                  targetSdk 34
+                  versionCode 1
+                  versionName "0.1-test"
+              }
+              compileOptions {
+                  sourceCompatibility JavaVersion.VERSION_17
+                  targetCompatibility JavaVersion.VERSION_17
+              }
+              lint {
+                  abortOnError false
+                  checkReleaseBuilds false
+              }
+          }
+          EOF
+          echo "Project files:"
+          find app -type f | sort
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+
+      - name: Build the app
+        run: gradle assembleDebug --no-daemon --stacktrace
+
+      - name: Name the app file
+        run: cp app/build/outputs/apk/debug/app-debug.apk Kinet-Test.apk
+
+      - name: Publish a download page (Releases)
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: build-${{ github.run_number }}
+          name: Kinet Test - build ${{ github.run_number }}
+          body: Open this page on your phone, tap Kinet-Test.apk to download, then install it.
+          files: Kinet-Test.apk
