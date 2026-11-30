@@ -1,0 +1,45 @@
+package app.kinet.test;
+
+/** The privacy promises shown inside the app. Keep in step with PRIVACY_POLICY.md. */
+final class Privacy {
+
+    private Privacy() {
+    }
+
+    static final String SHORT =
+            "Your privacy: only the live picture of your screen is sent, only to the phone "
+                    + "that has your session code, and only while you are sharing. Nothing is "
+                    + "saved, nothing goes to the internet, and no files, photos, contacts or "
+                    + "messages are copied.";
+
+    static final String TEXT =
+            "Kinet Test (version 0.1) – privacy policy\n\n"
+                    + "1. What is shared\n"
+                    + "Only a live picture of your screen, and only after you tap Start sharing "
+                    + "and Android's own \"Start now\" button. The helper can also send pointer "
+                    + "positions (a dot on your screen). Nothing else is sent.\n\n"
+                    + "2. Who can see it\n"
+                    + "Only the phone that types your one-time session code. The code is never "
+                    + "sent over the network; it is used to lock (encrypt) every picture with "
+                    + "128-bit AES-GCM encryption. A phone without the code cannot join "
+                    + "or read anything.\n\n"
+                    + "3. Where it goes\n"
+                    + "Directly from your phone to the other phone over your Wi-Fi or hotspot. "
+                    + "There is no Kinet server. Nothing goes to the internet, to Kinet, or "
+                    + "to any other company.\n\n"
+                    + "4. What is stored\n"
+                    + "Nothing. No recordings, no screenshots, no logs, no accounts, no "
+                    + "analytics, no ads, no tracking. Pictures are shown and then discarded.\n\n"
+                    + "5. What is never touched\n"
+                    + "Your files, photos, contacts, messages, SMS/OTPs, location, camera and "
+                    + "microphone. The app does not even ask for these permissions. Banking "
+                    + "and UPI apps that protect their screens appear black.\n\n"
+                    + "6. You stay in control\n"
+                    + "Android shows a notification for the whole session. Tap Stop in the "
+                    + "notification or the app at any time. A new code is made for every "
+                    + "session, so old codes stop working.\n\n"
+                    + "7. Safety tip\n"
+                    + "Only share your code with someone you know and trust, who is with you or "
+                    + "on your home Wi-Fi. Never share it with a caller who says they are from "
+                    + "a bank, police or a company.";
+}
