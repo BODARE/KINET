@@ -198,8 +198,14 @@ public final class TrustlinkRelay {
             String first = head.split("\r\n", 2)[0];
             boolean upgrade = "websocket".equalsIgnoreCase(String.valueOf(WebSocket.header(head, "Upgrade")));
             if (!upgrade) {
-                plainResponse(s, first.startsWith("HEAD ") ? "" : "Trustlink relay is running. Rooms open: "
-                        + rooms.size() + "\n");
+                String[] parts = first.split(" ");
+                String path = parts.length > 1 ? parts[1] : "/";
+                if (path.startsWith("/join")) {
+                    htmlResponse(s, first.startsWith("HEAD ") ? "" : JOIN_PAGE);
+                } else {
+                    plainResponse(s, first.startsWith("HEAD ") ? "" : "Trustlink relay is running. Rooms open: "
+                            + rooms.size() + "\n");
+                }
                 return;
             }
             ws = WebSocket.accept(s, in, head);
@@ -352,6 +358,59 @@ public final class TrustlinkRelay {
         }, "relay-close");
         t.setDaemon(true);
         t.start();
+    }
+
+    /**
+     * The page an invite link opens. The meeting code is after "#" in the link, which the browser
+     * never sends to this server; only the page's own script in the person's browser reads it.
+     */
+    static final String JOIN_PAGE = "<!DOCTYPE html><html lang=\"en\"><head><meta charset=\"utf-8\">"
+            + "<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">"
+            + "<title>Join a Trustlink meeting</title><style>"
+            + "body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:#14112E;color:#F7F6FB;"
+            + "display:flex;min-height:100vh;align-items:center;justify-content:center}"
+            + ".card{background:#F7F6FB;color:#14112E;border-radius:24px;padding:32px 28px;max-width:420px;width:88%;text-align:center}"
+            + ".logo{width:72px;height:72px}h1{font-size:26px;margin:14px 0 6px}p{color:#4B4766;line-height:1.5;margin:8px 0}"
+            + ".code{font-size:30px;font-weight:800;letter-spacing:3px;color:#5B3DF5;background:#ECEAF6;border-radius:14px;padding:14px;margin:18px 0}"
+            + "a.btn,button{display:block;width:100%;box-sizing:border-box;border:0;border-radius:14px;padding:15px;font-size:17px;"
+            + "font-weight:700;margin:10px 0;text-decoration:none;cursor:pointer}"
+            + ".primary{background:#5B3DF5;color:#F7F6FB}.soft{background:#ECEAF6;color:#5B3DF5}"
+            + ".small{font-size:13px;color:#4B4766;margin-top:18px}</style></head><body><div class=\"card\">"
+            + "<svg class=\"logo\" viewBox=\"0 0 200 200\" aria-label=\"Trustlink\"><rect width=\"200\" height=\"200\" rx=\"48\" fill=\"#5B3DF5\"/>"
+            + "<path d=\"M100,28 L154,46 L154,96 C154,132 131,158 100,174 C69,158 46,132 46,96 L46,46 Z\" fill=\"#F7F6FB\"/>"
+            + "<circle cx=\"86\" cy=\"104\" r=\"20\" fill=\"none\" stroke=\"#5B3DF5\" stroke-width=\"9\"/>"
+            + "<circle cx=\"114\" cy=\"104\" r=\"20\" fill=\"none\" stroke=\"#13C2B3\" stroke-width=\"9\"/></svg>"
+            + "<h1>Join the meeting</h1><p>You have been invited to a Trustlink meeting.</p>"
+            + "<div class=\"code\" id=\"code\">\u2014</div>"
+            + "<a class=\"btn primary\" id=\"open\" href=\"#\">Open in Trustlink app</a>"
+            + "<button class=\"soft\" id=\"copy\">Copy meeting code</button>"
+            + "<p class=\"small\">On a computer: open Trustlink, click <b>Join</b> and paste this link or the code.<br>"
+            + "No app yet? Ask the person who invited you for the Trustlink app.</p>"
+            + "<p class=\"small\">Private: the code never leaves your device. Screens, cameras and voices are "
+            + "encrypted with it.</p></div><script>"
+            + "var c=(location.hash||'').replace('#','').toUpperCase().replace(/[^A-Z0-9-]/g,'');"
+            + "var host=location.host;document.getElementById('code').textContent=c||'No code in this link';"
+            + "var deep='trustlink://join?code='+encodeURIComponent(c)+'&server='+encodeURIComponent(host);"
+            + "var a=document.getElementById('open');"
+            + "if(/Android/i.test(navigator.userAgent)){a.href='intent://join?code='+encodeURIComponent(c)+'&server='"
+            + "+encodeURIComponent(host)+'#Intent;scheme=trustlink;package=app.kinet.test;end';}else{a.href=deep;}"
+            + "document.getElementById('copy').onclick=function(){if(navigator.clipboard){navigator.clipboard.writeText(c);}"
+            + "this.textContent='Code copied';};</script></body></html>";
+
+    private static void htmlResponse(Socket s, String body) {
+        try {
+            byte[] b = body.getBytes(StandardCharsets.UTF_8);
+            OutputStream out = s.getOutputStream();
+            out.write(("HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: " + b.length
+                    + "\r\nCache-Control: no-store\r\nReferrer-Policy: no-referrer\r\nConnection: close\r\n\r\n")
+                    .getBytes(StandardCharsets.US_ASCII));
+            out.write(b);
+            out.flush();
+        } catch (IOException ignored) {
+            // Ignore.
+        } finally {
+            closeQuietly(s);
+        }
     }
 
     private static void plainResponse(Socket s, String body) {

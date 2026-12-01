@@ -1,4 +1,4 @@
-# Trustlink (version 0.4 – Internet + Camera)
+# Trustlink (version 0.5 – Join with a link)
 
 Private screen sharing, camera, meetings and remote help for **Android phones and Windows computers**,
 on the same Wi-Fi **or from any network** (4G, other Wi-Fi). Everything is encrypted with a one-time room code.
@@ -15,34 +15,35 @@ on the same Wi-Fi **or from any network** (4G, other Wi-Fi). Everything is encry
 | **Control a Windows computer** after its owner clicks Allow | Tap to click | Full mouse + keyboard |
 | **Be controlled** by someone you allow | No (phones are never controlled) | Yes, with a red Stop bar |
 
-## Step 1 (once): start the free internet server on Render
-Needed only for joining from different networks. Same-Wi-Fi meetings work without it.
+## Step 1 (once): start the free Trustlink server on Render
 1. Go to **render.com** → sign up with your **GitHub** account (free plan).
-2. **New → Blueprint** → choose this repository → **Apply**. Render reads `render.yaml` and builds the
-   `Dockerfile` (about 3–5 minutes).
-3. Open the new **trustlink-relay** service and copy its address, e.g. `https://trustlink-relay.onrender.com`.
-   Opening it in a browser should show "Trustlink relay is running".
-4. In the apps, paste this address into **Internet server** once. It is remembered.
+2. **New → Blueprint** → choose this repository → **Apply** (builds in about 3–5 minutes).
+3. The service is named **trustlink-relay**, so its address should be `https://trustlink-relay.onrender.com`,
+   which is already built into the apps: nobody has to type it. Open it in a browser: it should say
+   "Trustlink relay is running". (If Render gives a different address, put it in `Room.DEFAULT_SERVER`.)
 
-Free-plan notes: the server sleeps after 15 minutes without use and takes up to a minute to wake up, so the
-first person to connect may wait. The free plan includes limited monthly bandwidth: fine for testing, not for
-large classes. For real use, move the same Dockerfile to a paid plan or your own server.
+Free-plan notes: the server sleeps after 15 minutes without use and takes up to a minute to wake up.
+The free plan has limited monthly data: fine for testing, not for large classes.
 
 ## Step 2: get the apps
-After any change, the **Actions** tab builds both apps. Open **Releases** → newest build:
-- **Trustlink.apk**: install on Android phones (uninstall the old version first).
-- **Trustlink-Windows.zip**: unzip → open the **Trustlink** folder → run **Trustlink.exe**
-  ("Windows protected your PC" → **More info → Run anyway**; allow network access if asked).
+Open **Releases** → newest build:
+- **Trustlink.apk** for Android (uninstall the old version first).
+- **Trustlink-Windows.zip** → unzip → **Trustlink.exe**.
 
-## How to run a meeting
-1. Host: tick **"Let people join from any network"** → **Host a meeting**. Share the **code**.
-2. Others: **Join a meeting** → type the **code** (leave the address empty) → **Join**.
-   On the same Wi-Fi you can instead type the host's address for a faster direct connection.
-3. Use **Mic**, **Camera** (phones), **Share screen**. Tap any tile to see it big.
-4. To help a computer: open its screen → **Request control** → its owner clicks **Allow**.
+## How to use
+Works on **mobile data or any Wi-Fi**: no IP address and no Wi-Fi setup needed.
+1. **Create meeting** → the app makes a **meeting link** and a **code**. On a phone the share menu opens so
+   you can send the link on WhatsApp, SMS or email. On a PC click **Copy invite link**.
+2. **Joining on a phone:** tap the link → **Open in Trustlink app** → you join automatically.
+   Or open Trustlink → **Meetings** → paste the link or type the code → **Join meeting**.
+3. **Joining on a PC:** open Trustlink → paste the link or type the code → **Join meeting**.
+4. In the meeting: **Mic**, **Camera** (phones), **Share screen**, tap a tile to see it big,
+   **Request control** for a PC (its owner must click **Allow**).
 
-## Limits of version 0.4
+## Limits of version 0.5
+- An internet connection (mobile data or Wi-Fi) is needed on every device.
 - Windows cannot send its camera yet (it can see everyone else's).
+- Invite links open the app on Android; on Windows, paste the link into Join.
 - Over the internet, everything passes through the server, so speed depends on the server and your connection.
 - Up to 50 people per meeting; with many people, pictures update 2–3 times a second.
 

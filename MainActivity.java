@@ -36,10 +36,10 @@ public class MainActivity extends Activity {
         TextView tagline = Ui.centered(this, "Secure collaboration across every device", 17, Ui.MUTED, false);
         col.addView(tagline, Ui.wide(this, 4));
 
-        TextView badge = Ui.centered(this, "Version 0.3 · Meetings", 13, Ui.VIOLET, true);
+        TextView badge = Ui.centered(this, "Version 0.5 · Join with a link", 13, Ui.VIOLET, true);
         col.addView(badge, Ui.wide(this, 8));
 
-        Button meeting = Ui.button(this, "Meetings (many devices)", true);
+        Button meeting = Ui.button(this, "Meetings: create or join", true);
         meeting.setOnClickListener(v -> startActivity(new Intent(this, MeetingActivity.class)));
         col.addView(meeting, Ui.wide(this, 40));
 
