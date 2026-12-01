@@ -1,8 +1,8 @@
-# Kinet Test – Privacy Policy
+# Trustlink – Privacy Policy
 
 Version 0.3 (test version, with Meetings) · Last updated: 30 November 2026
 
-Kinet Test lets one phone show its screen live to another phone, so that a person you trust can help you.
+Trustlink lets one phone show its screen live to another phone, so that a person you trust can help you.
 We built it so that your data stays yours.
 
 ## 1. What is shared
@@ -17,7 +17,7 @@ cannot join, and cannot read anything it might capture from the network.
 
 ## 3. Where your data goes
 Directly from your phone to the other phone over your own Wi-Fi or hotspot.
-There is **no Kinet server**. Nothing is sent to the internet, to Kinet, or to any other company.
+There is **no Trustlink server**. Nothing is sent to the internet, to Trustlink, or to any other company.
 The app contains **no third-party libraries, no analytics, no ads and no trackers**.
 
 ## 4. What is stored
@@ -34,7 +34,7 @@ The app does not ask for these permissions. The microphone is used only in meeti
 |---|---|
 | Screen capture (asked every time) | To show your screen to the helper |
 | Network (Internet) | To send the encrypted picture to the other phone on your Wi-Fi/hotspot |
-| Notifications | To show "Kinet is sharing your screen" with a Stop button |
+| Notifications | To show "Trustlink is sharing your screen" with a Stop button |
 | Display over other apps (optional) | To show the helper's pointer dot |
 | Microphone (meetings only) | To send your voice while your Mic button is on |
 

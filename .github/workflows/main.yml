@@ -1,4 +1,4 @@
-name: Build Kinet apps (Android + Windows)
+name: Build Trustlink apps (Android + Windows)
 
 on:
   push:
@@ -73,7 +73,7 @@ jobs:
                   minSdk 26
                   targetSdk 34
                   versionCode 3
-                  versionName "0.3-meetings"
+                  versionName "0.3-trustlink"
               }
               compileOptions {
                   sourceCompatibility JavaVersion.VERSION_17
@@ -103,17 +103,17 @@ jobs:
         run: gradle assembleDebug --no-daemon --stacktrace
 
       - name: Name the app file
-        run: cp app/build/outputs/apk/debug/app-debug.apk Kinet-Test.apk
+        run: cp app/build/outputs/apk/debug/app-debug.apk Trustlink.apk
 
       - name: Publish a download page (Releases)
         uses: softprops/action-gh-release@v2
         with:
           tag_name: build-${{ github.run_number }}
-          name: Kinet - build ${{ github.run_number }}
+          name: Trustlink - build ${{ github.run_number }}
           body: |
-            Phone: download Kinet-Test.apk on your phone and install it (uninstall the old version first).
-            Windows: download Kinet-Windows.zip, unzip it, open the Kinet folder and run Kinet.exe.
-          files: Kinet-Test.apk
+            Phone: download Trustlink.apk on your phone and install it (uninstall the old version first).
+            Windows: download Trustlink-Windows.zip, unzip it, open the Trustlink folder and run Trustlink.exe.
+          files: Trustlink.apk
 
   windows:
     needs: android
@@ -137,21 +137,21 @@ jobs:
           javac --release 17 -d desk/classes desk/src/*.java
           jar --create --file desk/input/kinet-desktop.jar --main-class app.kinet.test.DeskApp -C desk/classes .
           ICON=""
-          if [ -f kinet.ico ]; then ICON="--icon kinet.ico"; fi
-          jpackage --type app-image --name Kinet \
+          if [ -f trustlink.ico ]; then ICON="--icon trustlink.ico"; fi
+          jpackage --type app-image --name Trustlink \
             --input desk/input --main-jar kinet-desktop.jar --main-class app.kinet.test.DeskApp \
-            --dest desk/out --app-version 0.3.0 --vendor Kinet \
+            --dest desk/out --app-version 0.3.0 --vendor Trustlink \
             --add-modules java.desktop \
             --jlink-options "--strip-debug --no-header-files --no-man-pages" \
             $ICON
-          ls desk/out/Kinet
+          ls desk/out/Trustlink
 
       - name: Zip the Windows app
         shell: pwsh
-        run: Compress-Archive -Path desk/out/Kinet -DestinationPath Kinet-Windows.zip
+        run: Compress-Archive -Path desk/out/Trustlink -DestinationPath Trustlink-Windows.zip
 
       - name: Add it to the download page
         uses: softprops/action-gh-release@v2
         with:
           tag_name: build-${{ github.run_number }}
-          files: Kinet-Windows.zip
+          files: Trustlink-Windows.zip

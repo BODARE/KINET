@@ -173,7 +173,7 @@ final class RoomHub {
             socket.setSoTimeout(15000);
             SecureChannel channel = new SecureChannel(socket.getInputStream(), socket.getOutputStream(), sealer);
             SecureChannel.Message join = channel.receive();
-            if (join.type != Room.JOIN) throw new IOException("Not a Kinet meeting app");
+            if (join.type != Room.JOIN) throw new IOException("Not a Trustlink meeting app");
             if (members.size() >= Room.MAX_PEOPLE) {
                 channel.send(Room.NOTICE, "This meeting is full.".getBytes(StandardCharsets.UTF_8));
                 throw new IOException("Room full");

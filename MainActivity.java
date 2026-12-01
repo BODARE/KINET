@@ -30,10 +30,10 @@ public class MainActivity extends Activity {
         logoLp.topMargin = Ui.dp(this, 32);
         col.addView(logo, logoLp);
 
-        TextView title = Ui.centered(this, "Kinet", 36, Ui.INK, true);
+        TextView title = Ui.centered(this, "Trustlink", 36, Ui.INK, true);
         col.addView(title, Ui.wide(this, 16));
 
-        TextView tagline = Ui.centered(this, "Help is one tap away", 17, Ui.MUTED, false);
+        TextView tagline = Ui.centered(this, "Secure collaboration across every device", 17, Ui.MUTED, false);
         col.addView(tagline, Ui.wide(this, 4));
 
         TextView badge = Ui.centered(this, "Version 0.3 · Meetings", 13, Ui.VIOLET, true);
