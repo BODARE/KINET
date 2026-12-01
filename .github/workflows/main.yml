@@ -1,4 +1,4 @@
-name: Build Kinet Test app
+name: Build Kinet apps (Android + Windows)
 
 on:
   push:
@@ -9,11 +9,11 @@ permissions:
   contents: write
 
 jobs:
-  build:
+  android:
     runs-on: ubuntu-latest
     steps:
       - name: Get the code
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
       - name: Put files into Android folders
         run: |
@@ -21,8 +21,11 @@ jobs:
           J=app/src/main/java/app/kinet/test
           R=app/src/main/res
           mkdir -p $J $R/values $R/drawable $R/mipmap-anydpi-v26
-          for f in MainActivity Net Privacy SecureChannel ShareActivity ShareService Ui ViewActivity; do
-            if [ -f "$f.java" ]; then mv "$f.java" "$J/"; fi
+          for f in *.java; do
+            case "$f" in
+              Desk*) ;;            # Windows-only files
+              *) mv "$f" "$J/" ;;
+            esac
           done
           if [ -f AndroidManifest.xml ]; then mv AndroidManifest.xml app/src/main/; fi
           if [ -f colors.xml ]; then mv colors.xml $R/values/; fi
@@ -69,8 +72,8 @@ jobs:
                   applicationId "app.kinet.test"
                   minSdk 26
                   targetSdk 34
-                  versionCode 1
-                  versionName "0.1-test"
+                  versionCode 3
+                  versionName "0.3-meetings"
               }
               compileOptions {
                   sourceCompatibility JavaVersion.VERSION_17
@@ -86,7 +89,7 @@ jobs:
           find app -type f | sort
 
       - name: Set up Java 17
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '17'
@@ -96,7 +99,7 @@ jobs:
         with:
           gradle-version: '8.9'
 
-      - name: Build the app
+      - name: Build the Android app
         run: gradle assembleDebug --no-daemon --stacktrace
 
       - name: Name the app file
@@ -106,6 +109,49 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: build-${{ github.run_number }}
-          name: Kinet Test - build ${{ github.run_number }}
-          body: Open this page on your phone, tap Kinet-Test.apk to download, then install it.
+          name: Kinet - build ${{ github.run_number }}
+          body: |
+            Phone: download Kinet-Test.apk on your phone and install it (uninstall the old version first).
+            Windows: download Kinet-Windows.zip, unzip it, open the Kinet folder and run Kinet.exe.
           files: Kinet-Test.apk
+
+  windows:
+    needs: android
+    runs-on: windows-latest
+    steps:
+      - name: Get the code
+        uses: actions/checkout@v5
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Build the Windows app
+        shell: bash
+        run: |
+          set -e
+          mkdir -p desk/src desk/classes desk/input
+          cp SecureChannel.java Room.java RoomHub.java RoomClient.java AudioMixer.java Net.java Desk*.java desk/src/
+          javac --release 17 -d desk/classes desk/src/*.java
+          jar --create --file desk/input/kinet-desktop.jar --main-class app.kinet.test.DeskApp -C desk/classes .
+          ICON=""
+          if [ -f kinet.ico ]; then ICON="--icon kinet.ico"; fi
+          jpackage --type app-image --name Kinet \
+            --input desk/input --main-jar kinet-desktop.jar --main-class app.kinet.test.DeskApp \
+            --dest desk/out --app-version 0.3.0 --vendor Kinet \
+            --add-modules java.desktop \
+            --jlink-options "--strip-debug --no-header-files --no-man-pages" \
+            $ICON
+          ls desk/out/Kinet
+
+      - name: Zip the Windows app
+        shell: pwsh
+        run: Compress-Archive -Path desk/out/Kinet -DestinationPath Kinet-Windows.zip
+
+      - name: Add it to the download page
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: build-${{ github.run_number }}
+          files: Kinet-Windows.zip
