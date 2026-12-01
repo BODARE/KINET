@@ -23,6 +23,8 @@ final class RoomClient {
 
         void onScreen(int fromId, byte[] jpeg);
 
+        void onCamera(int fromId, byte[] jpeg);
+
         void onAudio(int fromId, byte[] pcm);
 
         void onControlRequest(int fromId);
@@ -38,6 +40,7 @@ final class RoomClient {
 
     private final Listener listener;
     private volatile Socket socket;
+    private volatile RelayLink relayLink;
     private volatile SecureChannel channel;
     private volatile SecureChannel.Sealer sealer;
     private volatile boolean open;
@@ -46,6 +49,7 @@ final class RoomClient {
     private volatile String notice;
 
     private final AtomicReference<byte[]> pendingScreen = new AtomicReference<>();
+    private final AtomicReference<byte[]> pendingCamera = new AtomicReference<>();
     private final ArrayBlockingQueue<byte[]> queue = new ArrayBlockingQueue<>(256);
     private final Semaphore wake = new Semaphore(0);
 
@@ -61,24 +65,41 @@ final class RoomClient {
         return open;
     }
 
-    /** Connects in the background. Result arrives as onJoined or onClosed. */
+    /** Connects over the same Wi-Fi in the background. Result arrives as onJoined or onClosed. */
     void connect(String host, int port, String code, String name, String kind) {
-        Thread t = new Thread(() -> run(host, port, code, name, kind), "kinet-room-client");
+        Thread t = new Thread(() -> run(host, port, null, code, name, kind), "kinet-room-client");
         t.setDaemon(true);
         t.start();
     }
 
-    private void run(String host, int port, String code, String name, String kind) {
+    /** Connects through the Trustlink internet server (any network). Needs only the code. */
+    void connectViaInternet(String server, String code, String name, String kind) {
+        Thread t = new Thread(() -> run(null, 0, server, code, name, kind), "kinet-room-client");
+        t.setDaemon(true);
+        t.start();
+    }
+
+    private void run(String host, int port, String server, String code, String name, String kind) {
         Socket s = new Socket();
         socket = s;
         boolean joined = false;
+        boolean reached = false;
         String reason;
         try {
-            s.setReceiveBufferSize(512 * 1024);
-            s.connect(new InetSocketAddress(host, port), 6000);
-            s.setTcpNoDelay(true);
             sealer = new SecureChannel.Sealer(code);
-            SecureChannel ch = new SecureChannel(s.getInputStream(), s.getOutputStream(), sealer);
+            SecureChannel ch;
+            if (server != null) {
+                RelayLink link = RelayLink.join(server, code); // may wait while a sleeping server wakes up
+                relayLink = link;
+                reached = true;
+                ch = new SecureChannel(link.in(), link.out(), sealer);
+            } else {
+                s.setReceiveBufferSize(512 * 1024);
+                s.connect(new InetSocketAddress(host, port), 6000);
+                s.setTcpNoDelay(true);
+                reached = true;
+                ch = new SecureChannel(s.getInputStream(), s.getOutputStream(), sealer);
+            }
             channel = ch;
             open = true;
             ch.send(Room.JOIN, (Room.cleanName(name) + "\t" + kind).getBytes(StandardCharsets.UTF_8));
@@ -98,6 +119,9 @@ final class RoomClient {
                         break;
                     case Room.SCREEN:
                         if (body.length > 4) listener.onScreen(Room.readInt(body), Room.tail(body, 4));
+                        break;
+                    case Room.CAMERA:
+                        if (body.length > 4) listener.onCamera(Room.readInt(body), Room.tail(body, 4));
                         break;
                     case Room.AUDIO:
                         if (body.length > 4) listener.onAudio(Room.readInt(body), Room.tail(body, 4));
@@ -127,14 +151,22 @@ final class RoomClient {
         } catch (SecureChannel.WrongCodeException e) {
             reason = "Wrong room code.";
         } catch (IOException e) {
+            RelayLink link = relayLink;
+            String relayReason = link != null ? link.closeReason() : null;
             if (closedByMe) {
                 reason = "Left the meeting.";
             } else if (notice != null) {
                 reason = notice;
+            } else if (relayReason != null) {
+                reason = relayReason;
             } else if (joined) {
                 reason = "The meeting ended or the connection was lost.";
-            } else if (s.isConnected()) {
+            } else if (reached) {
                 reason = "The host turned us away. Check the room code.";
+            } else if (server != null) {
+                String m = e.getMessage();
+                reason = (m != null && !m.isEmpty() && !(e instanceof java.net.SocketTimeoutException))
+                        ? m : "Could not reach the internet server. Check your internet connection and try again.";
             } else {
                 reason = "Could not reach the host. Check the address and that you are on the same Wi-Fi.";
             }
@@ -148,6 +180,8 @@ final class RoomClient {
             } catch (IOException ignored) {
                 // Already closed.
             }
+            RelayLink link = relayLink;
+            if (link != null) link.close();
         }
         listener.onClosed(reason);
     }
@@ -161,6 +195,9 @@ final class RoomClient {
                     drain();
                     byte[] screen = pendingScreen.getAndSet(null);
                     if (screen != null) channel.sendSealed(screen);
+                    drain();
+                    byte[] camera = pendingCamera.getAndSet(null);
+                    if (camera != null) channel.sendSealed(camera);
                     drain();
                 }
             } catch (Exception ignored) {
@@ -200,12 +237,24 @@ final class RoomClient {
         }
     }
 
+    /** Newest picture from my camera. Older unsent pictures are replaced, never queued. */
+    void sendCamera(byte[] jpeg) {
+        SecureChannel.Sealer s = sealer;
+        if (!open || s == null) return;
+        try {
+            pendingCamera.set(s.seal(Room.CAMERA, jpeg));
+            wake.release();
+        } catch (IOException ignored) {
+            // Could not lock picture.
+        }
+    }
+
     void sendAudio(byte[] pcm) {
         if (queue.remainingCapacity() > 64) enqueue(Room.AUDIO, pcm);
     }
 
-    void sendState(boolean sharing, boolean micOn) {
-        enqueue(Room.STATE, new byte[]{(byte) (sharing ? 1 : 0), (byte) (micOn ? 1 : 0)});
+    void sendState(boolean sharing, boolean micOn, boolean cameraOn) {
+        enqueue(Room.STATE, new byte[]{(byte) (sharing ? 1 : 0), (byte) (micOn ? 1 : 0), (byte) (cameraOn ? 1 : 0)});
     }
 
     void requestControl(int targetId) {
@@ -236,5 +285,7 @@ final class RoomClient {
                 // Already closed.
             }
         }
+        RelayLink link = relayLink;
+        if (link != null) link.close();
     }
 }

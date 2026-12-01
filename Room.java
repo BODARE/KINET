@@ -36,6 +36,10 @@ final class Room {
     static final byte CONTROL_END = 18;     // either side -> hub: int other | hub -> other: int who
     static final byte STATE = 19;           // client -> hub: sharing + micOn
     static final byte NOTICE = 20;          // hub -> client: short text (e.g. room full)
+    static final byte CAMERA = 21;          // client -> hub: jpeg | hub -> client: int from + jpeg
+
+    /** Screen and camera pictures share one "newest only" slot per person; this separates them. */
+    static final int CAMERA_KEY = 0x40000000;
 
     static final String KIND_ANDROID = "android";
     static final String KIND_WINDOWS = "windows";
@@ -61,13 +65,15 @@ final class Room {
         final String kind;
         final boolean sharing;
         final boolean micOn;
+        final boolean cameraOn;
 
-        Person(int id, String name, String kind, boolean sharing, boolean micOn) {
+        Person(int id, String name, String kind, boolean sharing, boolean micOn, boolean cameraOn) {
             this.id = id;
             this.name = name;
             this.kind = kind;
             this.sharing = sharing;
             this.micOn = micOn;
+            this.cameraOn = cameraOn;
         }
 
         boolean canBeControlled() {
@@ -163,6 +169,7 @@ final class Room {
             out.writeUTF(p.kind);
             out.writeBoolean(p.sharing);
             out.writeBoolean(p.micOn);
+            out.writeBoolean(p.cameraOn);
         }
         out.flush();
         return bytes.toByteArray();
@@ -179,7 +186,8 @@ final class Room {
             String kind = in.readUTF();
             boolean sharing = in.readBoolean();
             boolean mic = in.readBoolean();
-            people.add(new Person(id, name, kind, sharing, mic));
+            boolean camera = in.readBoolean();
+            people.add(new Person(id, name, kind, sharing, mic, camera));
         }
         return people;
     }

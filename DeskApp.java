@@ -15,11 +15,13 @@ import java.awt.geom.RoundRectangle2D;
 import java.awt.image.BufferedImage;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.prefs.Preferences;
 
 import javax.swing.BorderFactory;
 import javax.swing.Box;
 import javax.swing.BoxLayout;
 import javax.swing.JButton;
+import javax.swing.JCheckBox;
 import javax.swing.JComponent;
 import javax.swing.JFrame;
 import javax.swing.JLabel;
@@ -49,7 +51,26 @@ public final class DeskApp {
     static final Color MUTED = new Color(0x4B4766);
     static final Color RED = new Color(0xD93A3A);
 
+    /** Address of the Trustlink internet server; set once in the start window and remembered. */
+    static final String DEFAULT_SERVER = "";
+
     private DeskApp() {
+    }
+
+    static String savedServer() {
+        try {
+            return Preferences.userNodeForPackage(DeskApp.class).get("server", DEFAULT_SERVER);
+        } catch (Exception e) {
+            return DEFAULT_SERVER;
+        }
+    }
+
+    static void saveServer(String server) {
+        try {
+            Preferences.userNodeForPackage(DeskApp.class).put("server", server == null ? "" : server.trim());
+        } catch (Exception ignored) {
+            // Not saved; will ask again next time.
+        }
     }
 
     public static void main(String[] args) {
@@ -58,8 +79,21 @@ public final class DeskApp {
         String joinHost = null;
         String joinCode = null;
         boolean share = false;
+        boolean internet = false;
+        String server = savedServer();
         for (int i = 0; i < args.length; i++) {
             switch (args[i]) {
+                case "--server":
+                    if (i + 1 < args.length) server = args[++i];
+                    break;
+                case "--internet":
+                    internet = true;
+                    break;
+                case "--join-internet":
+                    mode = "join";
+                    joinHost = "";
+                    if (i + 1 < args.length) joinCode = args[++i];
+                    break;
                 case "--name":
                     if (i + 1 < args.length) name = args[++i];
                     break;
@@ -90,18 +124,20 @@ public final class DeskApp {
         final String fHost = joinHost;
         final String fCode = joinCode;
         final boolean fShare = share;
+        final boolean fInternet = internet;
+        final String fServer = server;
         SwingUtilities.invokeLater(() -> {
             if ("host".equals(fMode)) {
-                startHost(null, fName, fShare);
+                startHost(null, fName, fShare, fInternet, fServer);
             } else if ("join".equals(fMode) && fHost != null) {
-                startJoin(null, fName, fHost, fCode, fShare);
+                startJoin(null, fName, fHost, fCode, fShare, fServer);
             } else {
                 new StartWindow(fName).setVisible(true);
             }
         });
     }
 
-    static void startHost(JFrame from, String name, boolean shareNow) {
+    static void startHost(JFrame from, String name, boolean shareNow, boolean internet, String server) {
         String code = SecureChannel.newCode();
         RoomHub hub;
         try {
@@ -117,12 +153,15 @@ public final class DeskApp {
         System.out.println("KINET HOST CODE " + code);
         System.out.println("KINET HOST ADDRESS " + String.join(", ", Net.localAddresses()));
         if (from != null) from.dispose();
-        new DeskMeeting(name, "127.0.0.1", code, hub, shareNow).setVisible(true);
+        new DeskMeeting(name, "127.0.0.1", code, hub, shareNow, internet ? server : null).setVisible(true);
     }
 
-    static void startJoin(JFrame from, String name, String host, String code, boolean shareNow) {
+    /** An empty host address means: join through the internet server with just the code. */
+    static void startJoin(JFrame from, String name, String host, String code, boolean shareNow, String server) {
         if (from != null) from.dispose();
-        new DeskMeeting(name, host, code, null, shareNow).setVisible(true);
+        boolean viaInternet = host == null || host.trim().isEmpty();
+        new DeskMeeting(name, viaInternet ? null : host.trim(), code, null, shareNow, viaInternet ? server : null)
+                .setVisible(true);
     }
 
     // ------------------------------------------------------------------ shared look
@@ -246,7 +285,7 @@ public final class DeskApp {
             super("Trustlink");
             setIconImages(logoIcons());
             setDefaultCloseOperation(EXIT_ON_CLOSE);
-            setSize(460, 700);
+            setSize(460, 820);
             setLocationRelativeTo(null);
 
             JPanel root = new JPanel();
@@ -272,16 +311,39 @@ public final class DeskApp {
             root.add(name);
             root.add(Box.createVerticalStrut(18));
 
+            root.add(left(label("Internet server (for joining from any network)", Font.PLAIN, 12, MUTED)));
+            JTextField server = field("e.g. trustlink-relay.onrender.com");
+            server.setText(savedServer());
+            root.add(server);
+            root.add(Box.createVerticalStrut(14));
+
+            JCheckBox internet = new JCheckBox("Let people join from any network (4G, other Wi-Fi)");
+            internet.setOpaque(false);
+            internet.setFont(font(Font.PLAIN, 13));
+            internet.setForeground(INK);
+            internet.setSelected(!savedServer().isEmpty());
+            root.add(left(internet));
+            root.add(Box.createVerticalStrut(6));
             JButton host = button("Host a meeting", VIOLET, PAPER);
             host.setAlignmentX(0.5f);
             host.setMaximumSize(new Dimension(Integer.MAX_VALUE, 46));
-            host.addActionListener(e -> startHost(this, name.getText(), false));
+            host.addActionListener(e -> {
+                String srv = server.getText().trim();
+                if (internet.isSelected() && srv.isEmpty()) {
+                    JOptionPane.showMessageDialog(this,
+                            "Type the internet server address first, or untick \"any network\".",
+                            "Trustlink", JOptionPane.INFORMATION_MESSAGE);
+                    return;
+                }
+                saveServer(srv);
+                startHost(this, name.getText(), false, internet.isSelected(), srv);
+            });
             root.add(host);
             root.add(Box.createVerticalStrut(22));
 
             root.add(left(label("Join a meeting", Font.BOLD, 13, VIOLET)));
             JTextField address = field("Host address, e.g. 192.168.1.5");
-            root.add(left(label("Host address (shown on the host's screen)", Font.PLAIN, 12, MUTED)));
+            root.add(left(label("Host address: only on the same Wi-Fi (leave empty for any network)", Font.PLAIN, 12, MUTED)));
             root.add(address);
             root.add(Box.createVerticalStrut(6));
             root.add(left(label("Room code", Font.PLAIN, 12, MUTED)));
@@ -294,20 +356,30 @@ public final class DeskApp {
             join.addActionListener(e -> {
                 String a = address.getText().trim();
                 String c = code.getText().trim();
-                if (a.isEmpty() || SecureChannel.normalize(c).length() != 10) {
+                String srv = server.getText().trim();
+                if (SecureChannel.normalize(c).length() != 10) {
                     JOptionPane.showMessageDialog(this,
-                            "Type the host's address and the 10-character room code.",
+                            "Type the 10-character room code.",
                             "Trustlink", JOptionPane.INFORMATION_MESSAGE);
                     return;
                 }
-                startJoin(this, name.getText(), a, c, false);
+                if (a.isEmpty() && srv.isEmpty()) {
+                    JOptionPane.showMessageDialog(this,
+                            "To join from any network, type the internet server address.\n"
+                                    + "On the same Wi-Fi, type the host address instead.",
+                            "Trustlink", JOptionPane.INFORMATION_MESSAGE);
+                    return;
+                }
+                saveServer(srv);
+                startJoin(this, name.getText(), a, c, false, srv);
             });
             root.add(join);
             root.add(Box.createVerticalGlue());
 
             JLabel privacy = new JLabel("<html><div style='text-align:center;width:300px'>"
-                    + "Private by design: screens and voices go straight between devices on your Wi-Fi, "
-                    + "locked with the room code. Nothing is recorded or saved. "
+                    + "Private by design: screens, cameras and voices are locked with the room code. "
+                    + "The internet server only passes along locked data and never sees the code. "
+                    + "Nothing is recorded or saved. "
                     + "Nobody can control this computer unless you click Allow.</div></html>");
             privacy.setFont(font(Font.PLAIN, 12));
             privacy.setForeground(MUTED);

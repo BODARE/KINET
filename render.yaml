@@ -1,0 +1,10 @@
+# One-click setup of the Trustlink internet server on Render (free plan).
+# Render dashboard -> New -> Blueprint -> pick this repository.
+services:
+  - type: web
+    name: trustlink-relay
+    runtime: docker
+    plan: free
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /
+    autoDeploy: true
