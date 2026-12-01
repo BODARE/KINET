@@ -80,7 +80,7 @@ final class DeskMeeting extends JFrame implements RoomClient.Listener {
     private long lastMoveSent;
 
     DeskMeeting(String name, String host, String code, RoomHub hub, boolean shareNow) {
-        super("Kinet meeting");
+        super("Trustlink meeting");
         this.myName = Room.cleanName(name);
         this.code = code;
         this.hub = hub;
@@ -122,7 +122,7 @@ final class DeskMeeting extends JFrame implements RoomClient.Listener {
         JPanel brand = new JPanel(new FlowLayout(FlowLayout.LEFT, 10, 0));
         brand.setOpaque(false);
         brand.add(new DeskApp.Logo(30));
-        brand.add(DeskApp.label("Kinet meeting", Font.BOLD, 17, DeskApp.PAPER));
+        brand.add(DeskApp.label("Trustlink meeting", Font.BOLD, 17, DeskApp.PAPER));
         brand.add(countLabel);
         header.add(brand, BorderLayout.WEST);
         if (hub != null) {
@@ -132,7 +132,7 @@ final class DeskMeeting extends JFrame implements RoomClient.Listener {
             info.setOpaque(false);
             info.add(DeskApp.label("Address: " + addr + "    Code: " + code, Font.BOLD, 14, DeskApp.TEAL));
             JButton copy = DeskApp.button("Copy", DeskApp.INK_2, DeskApp.PAPER);
-            final String invite = "Join my Kinet meeting. Address: " + addr + "  Code: " + code;
+            final String invite = "Join my Trustlink meeting. Address: " + addr + "  Code: " + code;
             copy.addActionListener(e -> {
                 Toolkit.getDefaultToolkit().getSystemClipboard().setContents(new StringSelection(invite), null);
                 showToast("Invite copied. Paste it to the people who should join.");
@@ -341,7 +341,7 @@ final class DeskMeeting extends JFrame implements RoomClient.Listener {
         String msg = hub != null
                 ? "End the meeting for everyone?"
                 : "Leave this meeting?";
-        int r = JOptionPane.showConfirmDialog(this, msg, "Kinet", JOptionPane.YES_NO_OPTION);
+        int r = JOptionPane.showConfirmDialog(this, msg, "Trustlink", JOptionPane.YES_NO_OPTION);
         if (r == JOptionPane.YES_OPTION) leave();
     }
 
@@ -493,7 +493,7 @@ final class DeskMeeting extends JFrame implements RoomClient.Listener {
                     who + " wants to control this computer (mouse and keyboard).\n\n"
                             + "Only allow people you know and trust. You can stop at any time\n"
                             + "with the red Stop control bar at the top of your screen.",
-                    "Kinet: remote control request", JOptionPane.DEFAULT_OPTION, JOptionPane.WARNING_MESSAGE,
+                    "Trustlink: remote control request", JOptionPane.DEFAULT_OPTION, JOptionPane.WARNING_MESSAGE,
                     null, options, options[1]);
             if (r != 0) {
                 client.replyControl(fromId, false);
@@ -555,7 +555,7 @@ final class DeskMeeting extends JFrame implements RoomClient.Listener {
             audio.stop();
             control.end();
             if (hub != null) hub.stop();
-            JOptionPane.showMessageDialog(this, reason, "Kinet", JOptionPane.INFORMATION_MESSAGE);
+            JOptionPane.showMessageDialog(this, reason, "Trustlink", JOptionPane.INFORMATION_MESSAGE);
             dispose();
             new DeskApp.StartWindow(myName).setVisible(true);
         });

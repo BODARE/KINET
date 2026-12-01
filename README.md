@@ -1,8 +1,8 @@
-# Kinet (version 0.3 – Meetings)
+# Trustlink (version 0.3 – Meetings)
 
 Private screen sharing, meetings and remote help for **Android phones and Windows computers**.
 Everything is encrypted with a one-time code and goes directly between devices on your Wi-Fi.
-There is no Kinet server.
+There is no Trustlink server.
 
 ## What it can do
 | Feature | Android app | Windows app |
@@ -19,8 +19,8 @@ There is no Kinet server.
 ## Get the apps
 After you upload changes to GitHub, the **Actions** tab builds both apps (about 5–10 minutes).
 Then open **Releases** → newest build:
-- **Kinet-Test.apk**: install on Android phones (uninstall the old version first).
-- **Kinet-Windows.zip**: download on a Windows PC → right-click → **Extract All** → open the **Kinet** folder → double-click **Kinet.exe**.
+- **Trustlink.apk**: install on Android phones (uninstall the old version first).
+- **Trustlink-Windows.zip**: download on a Windows PC → right-click → **Extract All** → open the **Trustlink** folder → double-click **Trustlink.exe**.
   - Windows may show "Windows protected your PC". Click **More info → Run anyway** (the app is not yet code-signed).
   - Windows Firewall may ask about network access. Click **Allow** for private networks so other devices can join.
 

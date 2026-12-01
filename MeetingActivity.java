@@ -100,7 +100,7 @@ public class MeetingActivity extends Activity implements MeetingSession.Ui {
         scroll.setBackgroundColor(Ui.PAPER);
         LinearLayout col = Ui.column(this);
 
-        col.addView(Ui.text(this, "Kinet Meetings", 28, Ui.INK, true));
+        col.addView(Ui.text(this, "Trustlink Meetings", 28, Ui.INK, true));
         col.addView(Ui.text(this, "Many phones and computers in one room. Share screens, talk, "
                 + "and control computers that allow it. Everyone must be on the same Wi-Fi.", 15, Ui.MUTED, false),
                 Ui.wide(this, 6));
@@ -178,7 +178,7 @@ public class MeetingActivity extends Activity implements MeetingSession.Ui {
         LinearLayout header = new LinearLayout(this);
         header.setOrientation(LinearLayout.VERTICAL);
         header.setPadding(pad, pad, pad, pad / 2);
-        TextView title = Ui.text(this, "Kinet meeting", 20, Ui.PAPER, true);
+        TextView title = Ui.text(this, "Trustlink meeting", 20, Ui.PAPER, true);
         header.addView(title);
         countView = Ui.text(this, "", 13, 0xFFC9C5E8, false);
         header.addView(countView);

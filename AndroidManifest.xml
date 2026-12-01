@@ -3,7 +3,7 @@
 
     <!-- Needed to send the live screen to the other phone on the same Wi-Fi / hotspot -->
     <uses-permission android:name="android.permission.INTERNET" />
-    <!-- Keeps sharing running and shows the "Kinet is sharing" notification with a Stop button -->
+    <!-- Keeps sharing running and shows the "Trustlink is sharing" notification with a Stop button -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
@@ -22,7 +22,7 @@
         android:fullBackupContent="false"
         android:icon="@mipmap/ic_launcher"
         android:roundIcon="@mipmap/ic_launcher"
-        android:label="Kinet Test"
+        android:label="Trustlink"
         android:theme="@android:style/Theme.Material.Light.NoActionBar">
 
         <activity

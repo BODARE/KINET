@@ -13,7 +13,7 @@ final class Privacy {
                     + "messages are copied.";
 
     static final String TEXT =
-            "Kinet Test (version 0.3) – privacy policy\n\n"
+            "Trustlink (version 0.3) – privacy policy\n\n"
                     + "1. What is shared\n"
                     + "Only a live picture of your screen, and only after you tap Start sharing "
                     + "and Android's own \"Start now\" button. The helper can also send pointer "
@@ -27,7 +27,7 @@ final class Privacy {
                     + "or read anything.\n\n"
                     + "3. Where it goes\n"
                     + "Directly from your phone to the other phone over your Wi-Fi or hotspot. "
-                    + "There is no Kinet server. Nothing goes to the internet, to Kinet, or "
+                    + "There is no Trustlink server. Nothing goes to the internet, to Trustlink, or "
                     + "to any other company.\n\n"
                     + "4. What is stored\n"
                     + "Nothing. No recordings, no screenshots, no logs, no accounts, no "

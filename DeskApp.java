@@ -10,7 +10,7 @@ import java.awt.Graphics;
 import java.awt.Graphics2D;
 import java.awt.RenderingHints;
 import java.awt.geom.Ellipse2D;
-import java.awt.geom.Line2D;
+import java.awt.geom.Path2D;
 import java.awt.geom.RoundRectangle2D;
 import java.awt.image.BufferedImage;
 import java.util.ArrayList;
@@ -110,8 +110,8 @@ public final class DeskApp {
         } catch (Exception e) {
             JOptionPane.showMessageDialog(from,
                     "Could not start a meeting on this computer.\n"
-                            + "Another Kinet meeting may already be running.\n\n" + e.getMessage(),
-                    "Kinet", JOptionPane.ERROR_MESSAGE);
+                            + "Another Trustlink meeting may already be running.\n\n" + e.getMessage(),
+                    "Trustlink", JOptionPane.ERROR_MESSAGE);
             return;
         }
         System.out.println("KINET HOST CODE " + code);
@@ -205,18 +205,24 @@ public final class DeskApp {
         g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
         float s = size / 200f;
         g.scale(s, s);
+        // Trustlink logo: violet tile, white shield (trust), two linked rings (connection).
         g.setColor(VIOLET);
         g.fill(new RoundRectangle2D.Float(0, 0, 200, 200, 96, 96));
+        Path2D shield = new Path2D.Float();
+        shield.moveTo(100, 28);
+        shield.lineTo(154, 46);
+        shield.lineTo(154, 96);
+        shield.curveTo(154, 132, 131, 158, 100, 174);
+        shield.curveTo(69, 158, 46, 132, 46, 96);
+        shield.lineTo(46, 46);
+        shield.closePath();
         g.setColor(PAPER);
-        g.fill(new RoundRectangle2D.Float(56, 44, 24, 112, 24, 24));
-        g.setStroke(new BasicStroke(24, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
-        g.draw(new Line2D.Float(84, 102, 128, 60));
-        g.draw(new Line2D.Float(92, 94, 138, 146));
-        g.setColor(new Color(0x13, 0xC2, 0xB3, 150));
-        g.setStroke(new BasicStroke(4));
-        g.draw(new Ellipse2D.Float(113, 23, 54, 54));
+        g.fill(shield);
+        g.setStroke(new BasicStroke(9));
+        g.setColor(VIOLET);
+        g.draw(new Ellipse2D.Float(66, 84, 40, 40));
         g.setColor(TEAL);
-        g.fill(new Ellipse2D.Float(123, 33, 34, 34));
+        g.draw(new Ellipse2D.Float(94, 84, 40, 40));
         g.dispose();
     }
 
@@ -237,7 +243,7 @@ public final class DeskApp {
     static final class StartWindow extends JFrame {
 
         StartWindow(String defaultName) {
-            super("Kinet");
+            super("Trustlink");
             setIconImages(logoIcons());
             setDefaultCloseOperation(EXIT_ON_CLOSE);
             setSize(460, 700);
@@ -252,10 +258,10 @@ public final class DeskApp {
             logo.setAlignmentX(0.5f);
             root.add(logo);
             root.add(Box.createVerticalStrut(12));
-            JLabel title = label("Kinet", Font.BOLD, 34, INK);
+            JLabel title = label("Trustlink", Font.BOLD, 34, INK);
             title.setAlignmentX(0.5f);
             root.add(title);
-            JLabel tag = label("Help is one tap away · Meetings v0.3", Font.PLAIN, 14, MUTED);
+            JLabel tag = label("Secure collaboration across every device · v0.3", Font.PLAIN, 14, MUTED);
             tag.setAlignmentX(0.5f);
             root.add(tag);
             root.add(Box.createVerticalStrut(22));
@@ -291,7 +297,7 @@ public final class DeskApp {
                 if (a.isEmpty() || SecureChannel.normalize(c).length() != 10) {
                     JOptionPane.showMessageDialog(this,
                             "Type the host's address and the 10-character room code.",
-                            "Kinet", JOptionPane.INFORMATION_MESSAGE);
+                            "Trustlink", JOptionPane.INFORMATION_MESSAGE);
                     return;
                 }
                 startJoin(this, name.getText(), a, c, false);

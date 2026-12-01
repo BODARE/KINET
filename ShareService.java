@@ -157,7 +157,7 @@ public class ShareService extends Service {
         if (nm.getNotificationChannel(CHANNEL_ID) == null) {
             NotificationChannel ch = new NotificationChannel(
                     CHANNEL_ID, "Screen sharing", NotificationManager.IMPORTANCE_LOW);
-            ch.setDescription("Shown the whole time Kinet is sharing your screen");
+            ch.setDescription("Shown the whole time Trustlink is sharing your screen");
             nm.createNotificationChannel(ch);
         }
         PendingIntent stop = PendingIntent.getService(this, 0,
@@ -170,7 +170,7 @@ public class ShareService extends Service {
                 Icon.createWithResource(this, R.drawable.ic_kinet_small), "Stop sharing", stop).build();
         return new Notification.Builder(this, CHANNEL_ID)
                 .setSmallIcon(R.drawable.ic_kinet_small)
-                .setContentTitle("Kinet is sharing your screen")
+                .setContentTitle("Trustlink is sharing your screen")
                 .setContentText(text)
                 .setOngoing(true)
                 .setOnlyAlertOnce(true)
@@ -315,7 +315,7 @@ public class ShareService extends Service {
 
                 // The first message must open correctly with our code, or the phone is turned away.
                 SecureChannel.Message hello = channel.receive();
-                if (hello.type != SecureChannel.HELLO) throw new IOException("Not a Kinet viewer");
+                if (hello.type != SecureChannel.HELLO) throw new IOException("Not a Trustlink viewer");
                 synchronized (viewers) {
                     if (viewers.size() >= MAX_VIEWERS) throw new IOException("Session is full");
                     viewers.add(socket);

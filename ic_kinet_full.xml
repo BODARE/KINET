@@ -1,4 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- Trustlink logo: violet tile, white shield, two linked rings -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="96dp"
     android:height="96dp"
@@ -7,25 +8,7 @@
     <path
         android:fillColor="#5B3DF5"
         android:pathData="M48,0 L152,0 A48,48 0 0 1 200,48 L200,152 A48,48 0 0 1 152,200 L48,200 A48,48 0 0 1 0,152 L0,48 A48,48 0 0 1 48,0 Z" />
-    <path
-        android:fillColor="#F7F6FB"
-        android:pathData="M56,56 A12,12 0 0 1 80,56 L80,144 A12,12 0 0 1 56,144 Z" />
-    <path
-        android:pathData="M84,102 L128,60"
-        android:strokeColor="#F7F6FB"
-        android:strokeLineCap="round"
-        android:strokeWidth="24" />
-    <path
-        android:pathData="M92,94 L138,146"
-        android:strokeColor="#F7F6FB"
-        android:strokeLineCap="round"
-        android:strokeWidth="24" />
-    <path
-        android:pathData="M113,50 A27,27 0 1 1 167,50 A27,27 0 1 1 113,50 Z"
-        android:strokeAlpha="0.6"
-        android:strokeColor="#13C2B3"
-        android:strokeWidth="4" />
-    <path
-        android:fillColor="#13C2B3"
-        android:pathData="M123,50 A17,17 0 1 1 157,50 A17,17 0 1 1 123,50 Z" />
+    <path android:fillColor="#F7F6FB" android:pathData="M100,28 L154,46 L154,96 C154,132 131,158 100,174 C69,158 46,132 46,96 L46,46 Z" />
+    <path android:pathData="M66,104 A20,20 0 1 1 106,104 A20,20 0 1 1 66,104 Z" android:strokeColor="#5B3DF5" android:strokeWidth="9" />
+    <path android:pathData="M94,104 A20,20 0 1 1 134,104 A20,20 0 1 1 94,104 Z" android:strokeColor="#13C2B3" android:strokeWidth="9" />
 </vector>

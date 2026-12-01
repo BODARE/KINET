@@ -147,7 +147,7 @@ public class MeetingService extends Service {
                 : sharing ? "Sharing your screen" : "Microphone on";
         Notification n = new Notification.Builder(this, CHANNEL_ID)
                 .setSmallIcon(R.drawable.ic_kinet_small)
-                .setContentTitle("Kinet meeting")
+                .setContentTitle("Trustlink meeting")
                 .setContentText(text)
                 .setOngoing(true)
                 .setOnlyAlertOnce(true)
