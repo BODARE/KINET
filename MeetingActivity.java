@@ -4,6 +4,7 @@ import android.Manifest;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.graphics.Bitmap;
 import android.graphics.drawable.Drawable;
@@ -17,6 +18,7 @@ import android.view.MotionEvent;
 import android.view.View;
 import android.view.WindowManager;
 import android.widget.Button;
+import android.widget.CheckBox;
 import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
@@ -38,10 +40,16 @@ public class MeetingActivity extends Activity implements MeetingSession.Ui {
 
     private static final int REQUEST_CAPTURE = 51;
     private static final int REQUEST_MIC = 52;
+    private static final int REQUEST_CAMERA = 54;
+    /** Address of the Trustlink internet server; typed once and remembered on this phone. */
+    static final String DEFAULT_SERVER = "";
 
     private LinearLayout root;
     private final Map<Integer, ImageView> tileImages = new HashMap<>();
     private final Map<Integer, View> tileOverlays = new HashMap<>();
+    private final Map<Integer, ImageView> tileCameras = new HashMap<>();
+    private ImageView focusCamera;
+    private Button cameraButton;
     private View focusOverlay;
     private ImageView focusImage;
     private TextView focusTitle;
@@ -91,6 +99,16 @@ public class MeetingActivity extends Activity implements MeetingSession.Ui {
         super.onBackPressed(); // the meeting keeps running; reopen it from the home screen
     }
 
+    private String savedServer() {
+        return getSharedPreferences("trustlink", MODE_PRIVATE).getString("server", DEFAULT_SERVER);
+    }
+
+    private void saveServer(String server) {
+        SharedPreferences.Editor e = getSharedPreferences("trustlink", MODE_PRIVATE).edit();
+        e.putString("server", server == null ? "" : server.trim());
+        e.apply();
+    }
+
     // ------------------------------------------------------------------ setup (not in a meeting)
 
     private void showSetup() {
@@ -101,18 +119,37 @@ public class MeetingActivity extends Activity implements MeetingSession.Ui {
         LinearLayout col = Ui.column(this);
 
         col.addView(Ui.text(this, "Trustlink Meetings", 28, Ui.INK, true));
-        col.addView(Ui.text(this, "Many phones and computers in one room. Share screens, talk, "
-                + "and control computers that allow it. Everyone must be on the same Wi-Fi.", 15, Ui.MUTED, false),
+        col.addView(Ui.text(this, "Many phones and computers in one room. Share screens and cameras, talk, "
+                + "and control computers that allow it. Join from any network with just the code.", 15, Ui.MUTED, false),
                 Ui.wide(this, 6));
 
         col.addView(Ui.text(this, "YOUR NAME", 13, Ui.VIOLET, true), Ui.wide(this, 22));
         EditText name = Ui.input(this, "Your name", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_WORDS);
         col.addView(name, Ui.wide(this, 4));
 
+        col.addView(Ui.text(this, "INTERNET SERVER (for any network)", 13, Ui.VIOLET, true), Ui.wide(this, 18));
+        EditText server = Ui.input(this, "e.g. trustlink-relay.onrender.com",
+                InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+        server.setText(savedServer());
+        col.addView(server, Ui.wide(this, 4));
+
+        CheckBox anyNetwork = new CheckBox(this);
+        anyNetwork.setText("Let people join from any network (4G, other Wi-Fi)");
+        anyNetwork.setTextColor(Ui.INK);
+        anyNetwork.setChecked(!savedServer().isEmpty());
+        col.addView(anyNetwork, Ui.wide(this, 12));
+
         Button host = Ui.button(this, "Host a meeting", true);
         host.setOnClickListener(v -> {
+            String srv = server.getText().toString().trim();
+            if (anyNetwork.isChecked() && srv.isEmpty()) {
+                Toast.makeText(this, "Type the internet server address first.", Toast.LENGTH_LONG).show();
+                return;
+            }
+            saveServer(srv);
             try {
-                MeetingSession s = MeetingSession.host(this, name.getText().toString());
+                MeetingSession s = MeetingSession.host(this, name.getText().toString(),
+                        anyNetwork.isChecked() ? srv : null);
                 s.ui = this;
                 showMeeting();
             } catch (IOException e) {
@@ -122,7 +159,9 @@ public class MeetingActivity extends Activity implements MeetingSession.Ui {
         col.addView(host, Ui.wide(this, 16));
 
         col.addView(Ui.text(this, "JOIN A MEETING", 13, Ui.VIOLET, true), Ui.wide(this, 28));
-        EditText address = Ui.input(this, "Host address, e.g. 192.168.1.5",
+        col.addView(Ui.text(this, "Same Wi-Fi: type the host address. Any network: leave it empty.",
+                13, Ui.MUTED, false), Ui.wide(this, 4));
+        EditText address = Ui.input(this, "Host address (optional), e.g. 192.168.1.5",
                 InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
         col.addView(address, Ui.wide(this, 4));
         EditText code = Ui.input(this, "Room code, e.g. K7PQM-4XWRT",
@@ -133,18 +172,29 @@ public class MeetingActivity extends Activity implements MeetingSession.Ui {
         join.setOnClickListener(v -> {
             String a = address.getText().toString().trim();
             String c = code.getText().toString();
-            if (a.isEmpty() || SecureChannel.normalize(c).length() != 10) {
-                Toast.makeText(this, "Type the host's address and the 10-character room code.", Toast.LENGTH_LONG).show();
+            String srv = server.getText().toString().trim();
+            if (SecureChannel.normalize(c).length() != 10) {
+                Toast.makeText(this, "Type the 10-character room code.", Toast.LENGTH_LONG).show();
                 return;
             }
-            MeetingSession s = MeetingSession.join(this, name.getText().toString(), a, c);
+            if (a.isEmpty() && srv.isEmpty()) {
+                Toast.makeText(this, "To join from any network, type the internet server address.", Toast.LENGTH_LONG).show();
+                return;
+            }
+            saveServer(srv);
+            if (a.isEmpty()) {
+                Toast.makeText(this, "Connecting through the internet… the first time can take up to a minute.",
+                        Toast.LENGTH_LONG).show();
+            }
+            MeetingSession s = MeetingSession.join(this, name.getText().toString(), a, c, srv);
             s.ui = this;
             showMeeting();
         });
         col.addView(join, Ui.wide(this, 12));
 
-        TextView note = Ui.text(this, "Private by design: screens and voices go straight between devices on your "
-                + "Wi-Fi, locked with the room code. Nothing is recorded or saved.", 13, Ui.MUTED, false);
+        TextView note = Ui.text(this, "Private by design: screens, cameras and voices are locked with the room code. "
+                + "The internet server only passes along locked data and never sees the code. "
+                + "Nothing is recorded or saved.", 13, Ui.MUTED, false);
         note.setBackground(Ui.card(this));
         int p = Ui.dp(this, 14);
         note.setPadding(p, p, p, p);
@@ -183,10 +233,13 @@ public class MeetingActivity extends Activity implements MeetingSession.Ui {
         countView = Ui.text(this, "", 13, 0xFFC9C5E8, false);
         header.addView(countView);
         if (s.isHost) {
-            TextView info = Ui.text(this, "Address: " + Net.describe().replace("\n", "  or  ")
-                    + "\nCode: " + s.code, 15, Ui.TEAL, true);
+            TextView info = Ui.text(this, "Code: " + s.code
+                    + "\nWi-Fi address: " + Net.describe().replace("\n", "  or  ")
+                    + (s.internetStatus.isEmpty() ? "" : "\n" + s.internetStatus), 15, Ui.TEAL, true);
             info.setTextIsSelectable(true);
             header.addView(info, Ui.wide(this, 6));
+        } else if (s.viaInternet) {
+            header.addView(Ui.text(this, "Joined over the internet", 13, Ui.TEAL, false));
         }
         root.addView(header);
 
@@ -197,6 +250,7 @@ public class MeetingActivity extends Activity implements MeetingSession.Ui {
         gridCol.setPadding(pad, 0, pad, 0);
         tileImages.clear();
         tileOverlays.clear();
+        tileCameras.clear();
         List<Room.Person> people = s.people;
         LinearLayout row = null;
         for (int i = 0; i < people.size(); i++) {
@@ -243,6 +297,8 @@ public class MeetingActivity extends Activity implements MeetingSession.Ui {
         ImageView img = new ImageView(this);
         img.setScaleType(ImageView.ScaleType.FIT_CENTER);
         Bitmap b = s.screens.get(p.id);
+        Bitmap cam = s.cameras.get(p.id);
+        if (b == null) b = cam; // camera fills the tile when no screen is shared
         if (b != null) img.setImageBitmap(b);
         int ip = Ui.dp(this, 6);
         img.setPadding(ip, ip, ip, ip);
@@ -250,6 +306,20 @@ public class MeetingActivity extends Activity implements MeetingSession.Ui {
                 FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
         if (big) focusImage = img;
         else tileImages.put(p.id, img);
+
+        // Camera as a small picture in the corner when a screen is also shared.
+        ImageView pip = new ImageView(this);
+        pip.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        boolean both = s.screens.get(p.id) != null && cam != null;
+        if (both) pip.setImageBitmap(cam);
+        pip.setVisibility(both ? View.VISIBLE : View.GONE);
+        FrameLayout.LayoutParams plp = new FrameLayout.LayoutParams(
+                Ui.dp(this, big ? 120 : 56), Ui.dp(this, big ? 160 : 74), Gravity.BOTTOM | Gravity.END);
+        plp.rightMargin = Ui.dp(this, 8);
+        plp.bottomMargin = Ui.dp(this, 30);
+        tile.addView(pip, plp);
+        if (big) focusCamera = pip;
+        else tileCameras.put(p.id, pip);
 
         if (b == null) {
             TextView initials = Ui.text(this, p.sharing ? "Loading screen…"
@@ -264,6 +334,7 @@ public class MeetingActivity extends Activity implements MeetingSession.Ui {
         String label = p.name + (p.id == s.myId ? " (you)" : "")
                 + (Room.KIND_WINDOWS.equals(p.kind) ? " · PC" : " · Phone")
                 + (p.micOn ? " · Mic on" : "")
+                + (p.cameraOn ? " · Camera" : "")
                 + (p.sharing ? " · LIVE" : "");
         TextView name = Ui.text(this, label, 12, Ui.PAPER, true);
         name.setBackgroundColor(0xCC14112E);
@@ -289,12 +360,15 @@ public class MeetingActivity extends Activity implements MeetingSession.Ui {
         micButton.setOnClickListener(v -> toggleMic());
         shareButton = Ui.button(this, s.sharing ? "Stop share" : "Share", !s.sharing);
         shareButton.setOnClickListener(v -> toggleShare());
+        cameraButton = Ui.button(this, s.cameraOn ? "Cam on" : "Camera", !s.cameraOn);
+        cameraButton.setOnClickListener(v -> toggleCamera());
         Button leave = Ui.button(this, s.isHost ? "End" : "Leave", false);
         leave.setTextColor(0xFFD93A3A);
         leave.setOnClickListener(v -> confirmLeave());
         bar.addView(micButton, weighted(0));
-        bar.addView(shareButton, weighted(8));
-        bar.addView(leave, weighted(8));
+        bar.addView(cameraButton, weighted(6));
+        bar.addView(shareButton, weighted(6));
+        bar.addView(leave, weighted(6));
         return bar;
     }
 
@@ -315,6 +389,7 @@ public class MeetingActivity extends Activity implements MeetingSession.Ui {
         }
         focusId = id;
         focusOverlay = null;
+        focusCamera = null;
         root.removeAllViews();
         root.setBackgroundColor(Ui.INK);
         int pad = Ui.dp(this, 10);
@@ -408,9 +483,10 @@ public class MeetingActivity extends Activity implements MeetingSession.Ui {
     private static String peopleKey(MeetingSession s) {
         StringBuilder sb = new StringBuilder();
         for (Room.Person p : s.people) {
-            sb.append(p.id).append(p.sharing).append(p.micOn).append(s.controlling.contains(p.id)).append(',');
+            sb.append(p.id).append(p.sharing).append(p.micOn).append(p.cameraOn)
+                    .append(s.controlling.contains(p.id)).append(',');
         }
-        return sb.toString();
+        return sb.append(s.internetStatus).toString();
     }
 
     // ------------------------------------------------------------------ mic + share
@@ -436,13 +512,26 @@ public class MeetingActivity extends Activity implements MeetingSession.Ui {
         refreshButtons(s);
     }
 
+    private void toggleCamera() {
+        MeetingSession s = MeetingSession.current;
+        if (s == null) return;
+        if (s.cameraOn) {
+            startService(new Intent(this, MeetingService.class).setAction(MeetingService.ACTION_CAMERA_OFF));
+            return;
+        }
+        if (checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(new String[]{Manifest.permission.CAMERA}, REQUEST_CAMERA);
+            return;
+        }
+        startService(new Intent(this, MeetingService.class).setAction(MeetingService.ACTION_CAMERA_ON));
+    }
+
     @Override
     public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults);
-        if (requestCode == REQUEST_MIC && grantResults.length > 0
-                && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
-            toggleMic();
-        }
+        boolean granted = grantResults.length > 0 && grantResults[0] == PackageManager.PERMISSION_GRANTED;
+        if (requestCode == REQUEST_MIC && granted) toggleMic();
+        if (requestCode == REQUEST_CAMERA && granted) toggleCamera();
     }
 
     private void toggleShare() {
@@ -477,6 +566,7 @@ public class MeetingActivity extends Activity implements MeetingSession.Ui {
     private void refreshButtons(MeetingSession s) {
         if (micButton != null) micButton.setText(s.micOn ? "Mic on" : "Mic off");
         if (shareButton != null) shareButton.setText(s.sharing ? "Stop share" : "Share");
+        if (cameraButton != null) cameraButton.setText(s.cameraOn ? "Cam on" : "Camera");
     }
 
     private void confirmLeave() {
@@ -518,16 +608,28 @@ public class MeetingActivity extends Activity implements MeetingSession.Ui {
         runOnUiThread(() -> {
             MeetingSession s = MeetingSession.current;
             if (s == null) return;
-            Bitmap b = s.screens.get(personId);
-            if (b == null) return;
+            Bitmap screen = s.screens.get(personId);
+            Bitmap cam = s.cameras.get(personId);
+            Bitmap main = screen != null ? screen : cam;
+            if (main == null) return;
+            boolean both = screen != null && cam != null;
             if (focusId == personId && focusImage != null) {
-                focusImage.setImageBitmap(b);
+                focusImage.setImageBitmap(main);
                 if (focusOverlay != null) focusOverlay.setVisibility(View.GONE);
+                if (focusCamera != null) {
+                    focusCamera.setVisibility(both ? View.VISIBLE : View.GONE);
+                    if (both) focusCamera.setImageBitmap(cam);
+                }
             } else {
                 ImageView iv = tileImages.get(personId);
-                if (iv != null) iv.setImageBitmap(b);
+                if (iv != null) iv.setImageBitmap(main);
                 View overlay = tileOverlays.get(personId);
                 if (overlay != null) overlay.setVisibility(View.GONE);
+                ImageView pip = tileCameras.get(personId);
+                if (pip != null) {
+                    pip.setVisibility(both ? View.VISIBLE : View.GONE);
+                    if (both) pip.setImageBitmap(cam);
+                }
             }
         });
     }

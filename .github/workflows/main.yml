@@ -23,7 +23,7 @@ jobs:
           mkdir -p $J $R/values $R/drawable $R/mipmap-anydpi-v26
           for f in *.java; do
             case "$f" in
-              Desk*) ;;            # Windows-only files
+              Desk*|TrustlinkRelay.java) ;;   # Windows-only and server-only files
               *) mv "$f" "$J/" ;;
             esac
           done
@@ -72,8 +72,8 @@ jobs:
                   applicationId "app.kinet.test"
                   minSdk 26
                   targetSdk 34
-                  versionCode 3
-                  versionName "0.3-trustlink"
+                  versionCode 4
+                  versionName "0.4-internet-camera"
               }
               compileOptions {
                   sourceCompatibility JavaVersion.VERSION_17
@@ -133,15 +133,15 @@ jobs:
         run: |
           set -e
           mkdir -p desk/src desk/classes desk/input
-          cp SecureChannel.java Room.java RoomHub.java RoomClient.java AudioMixer.java Net.java Desk*.java desk/src/
+          cp SecureChannel.java Room.java RoomHub.java RoomClient.java AudioMixer.java Net.java WebSocket.java RelayLink.java Desk*.java desk/src/
           javac --release 17 -d desk/classes desk/src/*.java
           jar --create --file desk/input/kinet-desktop.jar --main-class app.kinet.test.DeskApp -C desk/classes .
           ICON=""
           if [ -f trustlink.ico ]; then ICON="--icon trustlink.ico"; fi
           jpackage --type app-image --name Trustlink \
             --input desk/input --main-jar kinet-desktop.jar --main-class app.kinet.test.DeskApp \
-            --dest desk/out --app-version 0.3.0 --vendor Trustlink \
-            --add-modules java.desktop \
+            --dest desk/out --app-version 0.4.0 --vendor Trustlink \
+            --add-modules java.desktop,java.prefs,jdk.crypto.ec \
             --jlink-options "--strip-debug --no-header-files --no-man-pages" \
             $ICON
           ls desk/out/Trustlink

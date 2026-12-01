@@ -14,8 +14,12 @@
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
+    <!-- Meetings: camera (only while you turn Camera on) -->
+    <uses-permission android:name="android.permission.CAMERA" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CAMERA" />
+    <uses-feature android:name="android.hardware.camera.any" android:required="false" />
 
-    <!-- No contacts, photos, files, SMS, location or camera permissions. -->
+    <!-- No contacts, photos, files, SMS or location permissions. -->
 
     <application
         android:allowBackup="false"
@@ -52,7 +56,7 @@
         <service
             android:name=".MeetingService"
             android:exported="false"
-            android:foregroundServiceType="mediaProjection|microphone" />
+            android:foregroundServiceType="mediaProjection|microphone|camera" />
 
         <service
             android:name=".ShareService"

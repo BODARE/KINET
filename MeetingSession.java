@@ -50,36 +50,71 @@ final class MeetingSession implements RoomClient.Listener {
     volatile int myId = -1;
     volatile List<Room.Person> people = new ArrayList<>();
     final Map<Integer, Bitmap> screens = new ConcurrentHashMap<>();
+    final Map<Integer, Bitmap> cameras = new ConcurrentHashMap<>();
+    /** For a host: whether people on other networks can join ("" when not asked for). */
+    volatile String internetStatus = "";
+    final boolean viaInternet;
     final Set<Integer> controlling = ConcurrentHashMap.newKeySet();
     volatile boolean micOn;
     volatile boolean sharing;
+    volatile boolean cameraOn;
     volatile Ui ui;
 
     private volatile boolean speakerOn;
     private AudioTrack track;
     private AudioRecord recorder;
 
-    static MeetingSession host(Context c, String name) throws IOException {
+    /** Hosts a meeting. With a server address, people on any network can also join with the code. */
+    static MeetingSession host(Context c, String name, String server) throws IOException {
         String code = SecureChannel.newCode();
         RoomHub hub = new RoomHub(code);
         hub.start(Room.PORT);
-        return new MeetingSession(c, name, "127.0.0.1", code, hub);
+        MeetingSession s = new MeetingSession(c, name, "127.0.0.1", null, code, hub);
+        if (server != null && !server.trim().isEmpty()) s.openToInternet(server.trim());
+        return s;
     }
 
-    static MeetingSession join(Context c, String name, String host, String code) {
-        return new MeetingSession(c, name, host, code, null);
+    /** Joins a meeting: with a host address on the same Wi-Fi, or with no address through the internet server. */
+    static MeetingSession join(Context c, String name, String host, String code, String server) {
+        boolean internet = host == null || host.trim().isEmpty();
+        return new MeetingSession(c, name, internet ? null : host.trim(), internet ? server : null, code, null);
     }
 
-    private MeetingSession(Context c, String name, String host, String code, RoomHub hub) {
+    private MeetingSession(Context c, String name, String host, String server, String code, RoomHub hub) {
         this.app = c.getApplicationContext();
         this.myName = Room.cleanName(name);
         this.code = code;
         this.hub = hub;
         this.isHost = hub != null;
+        this.viaInternet = host == null;
         this.client = new RoomClient(this);
         current = this;
         startSpeaker();
-        client.connect(host, Room.PORT, code, myName, Room.KIND_ANDROID);
+        if (host == null) {
+            client.connectViaInternet(server, code, myName, Room.KIND_ANDROID);
+        } else {
+            client.connect(host, Room.PORT, code, myName, Room.KIND_ANDROID);
+        }
+    }
+
+    private void openToInternet(String server) {
+        internetStatus = "Internet: connecting…";
+        Thread t = new Thread(() -> {
+            try {
+                hub.openToInternet(server, reason -> {
+                    internetStatus = "Internet: off (" + reason + ")";
+                    Ui u = ui;
+                    if (u != null) u.refresh();
+                });
+                internetStatus = "Internet: ON · anyone with the code can join";
+            } catch (Exception e) {
+                internetStatus = "Internet: off. " + e.getMessage();
+            }
+            Ui u = ui;
+            if (u != null) u.refresh();
+        }, "trustlink-open-internet");
+        t.setDaemon(true);
+        t.start();
     }
 
     Room.Person person(int id) {
@@ -141,7 +176,7 @@ final class MeetingSession implements RoomClient.Listener {
                 }
                 r.release();
             }
-            client.sendState(sharing, false);
+            client.sendState(sharing, false, cameraOn);
             return true;
         }
         if (micOn) return true;
@@ -175,7 +210,7 @@ final class MeetingSession implements RoomClient.Listener {
             }, "kinet-mic");
             th.setDaemon(true);
             th.start();
-            client.sendState(sharing, true);
+            client.sendState(sharing, true, cameraOn);
             return true;
         } catch (Exception e) {
             micOn = false;
@@ -188,9 +223,24 @@ final class MeetingSession implements RoomClient.Listener {
     void setSharing(boolean on) {
         sharing = on;
         if (!on) screens.remove(myId);
-        client.sendState(on, micOn);
+        client.sendState(on, micOn, cameraOn);
         Ui u = ui;
         if (u != null) u.refresh();
+    }
+
+    void setCameraOn(boolean on) {
+        cameraOn = on;
+        if (!on) cameras.remove(myId);
+        client.sendState(sharing, micOn, on);
+        Ui u = ui;
+        if (u != null) u.refresh();
+    }
+
+    void sendCameraPicture(byte[] jpeg, Bitmap preview) {
+        if (preview != null) cameras.put(myId, preview);
+        client.sendCamera(jpeg);
+        Ui u = ui;
+        if (u != null) u.onScreen(myId);
     }
 
     void sendFrame(byte[] jpeg, Bitmap preview) {
@@ -267,7 +317,7 @@ final class MeetingSession implements RoomClient.Listener {
     @Override
     public void onJoined(int id) {
         myId = id;
-        client.sendState(sharing, micOn);
+        client.sendState(sharing, micOn, cameraOn);
         Ui u = ui;
         if (u != null) {
             u.toast(isHost ? "Meeting started. Share the address and code with others." : "You joined the meeting.");
@@ -282,6 +332,10 @@ final class MeetingSession implements RoomClient.Listener {
             Room.Person p = person(id);
             if (p == null || (!p.sharing && id != myId)) screens.remove(id);
         }
+        for (Integer id : cameras.keySet()) {
+            Room.Person p = person(id);
+            if (p == null || (!p.cameraOn && id != myId)) cameras.remove(id);
+        }
         for (Integer id : controlling) {
             Room.Person p = person(id);
             if (p == null || !p.canBeControlled()) controlling.remove(id);
@@ -295,6 +349,15 @@ final class MeetingSession implements RoomClient.Listener {
         Bitmap b = BitmapFactory.decodeByteArray(jpeg, 0, jpeg.length);
         if (b == null) return;
         screens.put(fromId, b);
+        Ui u = ui;
+        if (u != null) u.onScreen(fromId);
+    }
+
+    @Override
+    public void onCamera(int fromId, byte[] jpeg) {
+        Bitmap b = BitmapFactory.decodeByteArray(jpeg, 0, jpeg.length);
+        if (b == null) return;
+        cameras.put(fromId, b);
         Ui u = ui;
         if (u != null) u.onScreen(fromId);
     }

@@ -38,6 +38,8 @@ public class MeetingService extends Service {
     static final String ACTION_START_SHARE = "app.kinet.test.MEETING_START_SHARE";
     static final String ACTION_STOP_SHARE = "app.kinet.test.MEETING_STOP_SHARE";
     static final String ACTION_STOP_ALL = "app.kinet.test.MEETING_STOP_ALL";
+    static final String ACTION_CAMERA_ON = "app.kinet.test.MEETING_CAMERA_ON";
+    static final String ACTION_CAMERA_OFF = "app.kinet.test.MEETING_CAMERA_OFF";
     static final String EXTRA_RESULT_CODE = "result_code";
     static final String EXTRA_PERMISSION = "permission";
 
@@ -50,6 +52,7 @@ public class MeetingService extends Service {
     private ImageReader imageReader;
     private HandlerThread captureThread;
     private long lastFrameAt;
+    private CameraCapture camera;
 
     static void update(Context c) {
         c.startService(new Intent(c, MeetingService.class).setAction(ACTION_UPDATE));
@@ -73,6 +76,7 @@ public class MeetingService extends Service {
         MeetingSession s = MeetingSession.current;
         String action = intent != null ? intent.getAction() : null;
         if (s == null || action == null || ACTION_STOP_ALL.equals(action)) {
+            stopCamera();
             stopCapture();
             stopForeground(STOP_FOREGROUND_REMOVE);
             stopSelf();
@@ -83,7 +87,7 @@ public class MeetingService extends Service {
                 int rc = intent.getIntExtra(EXTRA_RESULT_CODE, 0);
                 Intent permission = intent.getParcelableExtra(EXTRA_PERMISSION);
                 if (permission == null) break;
-                goForeground(true, s.micOn);
+                goForeground(true, s.micOn, camera != null);
                 MediaProjectionManager mpm = (MediaProjectionManager) getSystemService(MEDIA_PROJECTION_SERVICE);
                 projection = mpm.getMediaProjection(rc, permission);
                 if (projection == null) {
@@ -102,6 +106,34 @@ public class MeetingService extends Service {
             }
             case ACTION_STOP_SHARE:
                 stopSharing();
+                break;
+            case ACTION_CAMERA_ON: {
+                if (camera != null) break;
+                camera = new CameraCapture();
+                goForeground(projection != null, s.micOn, true);
+                s.setCameraOn(true);
+                camera.start(this, new CameraCapture.Sink() {
+                    @Override
+                    public void onPicture(byte[] jpeg, Bitmap preview) {
+                        MeetingSession cur = MeetingSession.current;
+                        if (cur != null) cur.sendCameraPicture(jpeg, preview);
+                    }
+
+                    @Override
+                    public void onCameraError(String message) {
+                        main.post(() -> {
+                            MeetingSession cur = MeetingSession.current;
+                            if (cur != null && cur.ui != null) cur.ui.toast(message);
+                            stopCamera();
+                            if (cur != null) refresh(cur);
+                        });
+                    }
+                });
+                break;
+            }
+            case ACTION_CAMERA_OFF:
+                stopCamera();
+                refresh(s);
                 break;
             default:
                 refresh(s);
@@ -122,18 +154,27 @@ public class MeetingService extends Service {
         }
     }
 
-    /** Keep running only while sharing or the mic is on. */
+    private void stopCamera() {
+        CameraCapture c = camera;
+        camera = null;
+        if (c != null) c.stop();
+        MeetingSession s = MeetingSession.current;
+        if (s != null && s.cameraOn) s.setCameraOn(false);
+    }
+
+    /** Keep running only while sharing, the camera or the mic is on. */
     private void refresh(MeetingSession s) {
         boolean sharing = projection != null;
-        if (!sharing && !s.micOn) {
+        boolean cam = camera != null;
+        if (!sharing && !s.micOn && !cam) {
             stopForeground(STOP_FOREGROUND_REMOVE);
             stopSelf();
             return;
         }
-        goForeground(sharing, s.micOn);
+        goForeground(sharing, s.micOn, cam);
     }
 
-    private void goForeground(boolean sharing, boolean mic) {
+    private void goForeground(boolean sharing, boolean mic, boolean cam) {
         NotificationManager nm = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
         if (nm.getNotificationChannel(CHANNEL_ID) == null) {
             NotificationChannel ch = new NotificationChannel(CHANNEL_ID, "Meetings", NotificationManager.IMPORTANCE_LOW);
@@ -143,8 +184,11 @@ public class MeetingService extends Service {
         PendingIntent open = PendingIntent.getActivity(this, 2,
                 new Intent(this, MeetingActivity.class),
                 PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
-        String text = sharing && mic ? "Sharing your screen · microphone on"
-                : sharing ? "Sharing your screen" : "Microphone on";
+        StringBuilder sb = new StringBuilder();
+        if (sharing) sb.append("Sharing your screen");
+        if (cam) sb.append(sb.length() > 0 ? " · " : "").append("Camera on");
+        if (mic) sb.append(sb.length() > 0 ? " · " : "").append("Microphone on");
+        String text = sb.toString();
         Notification n = new Notification.Builder(this, CHANNEL_ID)
                 .setSmallIcon(R.drawable.ic_kinet_small)
                 .setContentTitle("Trustlink meeting")
@@ -157,6 +201,7 @@ public class MeetingService extends Service {
             int types = 0;
             if (sharing) types |= ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION;
             if (mic) types |= ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE;
+            if (cam) types |= ServiceInfo.FOREGROUND_SERVICE_TYPE_CAMERA;
             startForeground(NOTIFICATION_ID, n, types);
         } else if (Build.VERSION.SDK_INT >= 29 && sharing) {
             startForeground(NOTIFICATION_ID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION);
@@ -243,6 +288,7 @@ public class MeetingService extends Service {
 
     @Override
     public void onDestroy() {
+        stopCamera();
         stopCapture();
         super.onDestroy();
     }

@@ -61,6 +61,9 @@ final class DeskMeeting extends JFrame implements RoomClient.Listener {
     private volatile int myId = -1;
     private final Map<Integer, Room.Person> people = new LinkedHashMap<>();
     private final Map<Integer, BufferedImage> screens = new ConcurrentHashMap<>();
+    private final Map<Integer, BufferedImage> cameras = new ConcurrentHashMap<>();
+    private final String server;
+    private final JLabel internetLabel = DeskApp.label(" ", Font.PLAIN, 12, new Color(0xC9C5E8));
     private final Set<Integer> controlling = ConcurrentHashMap.newKeySet();
     private final Map<Integer, Tile> tiles = new LinkedHashMap<>();
     private volatile int peopleCount = 1;
@@ -79,11 +82,16 @@ final class DeskMeeting extends JFrame implements RoomClient.Listener {
     private final JButton shareButton = DeskApp.button("Share screen", DeskApp.VIOLET, DeskApp.PAPER);
     private long lastMoveSent;
 
-    DeskMeeting(String name, String host, String code, RoomHub hub, boolean shareNow) {
+    /**
+     * @param host   host address on the same Wi-Fi, or null to join through the internet server
+     * @param server internet server address (for joining, or for a host that allows internet joining), or null
+     */
+    DeskMeeting(String name, String host, String code, RoomHub hub, boolean shareNow, String server) {
         super("Trustlink meeting");
         this.myName = Room.cleanName(name);
         this.code = code;
         this.hub = hub;
+        this.server = server;
         this.client = new RoomClient(this);
         setIconImages(DeskApp.logoIcons());
         setDefaultCloseOperation(DO_NOTHING_ON_CLOSE);
@@ -98,7 +106,13 @@ final class DeskMeeting extends JFrame implements RoomClient.Listener {
         setLocationRelativeTo(null);
         buildUi();
         audio.startSpeaker();
-        client.connect(host, Room.PORT, code, myName, Room.KIND_WINDOWS);
+        if (host == null) {
+            showToast("Connecting through the internet server… this can take up to a minute the first time.");
+            client.connectViaInternet(server, code, myName, Room.KIND_WINDOWS);
+        } else {
+            client.connect(host, Room.PORT, code, myName, Room.KIND_WINDOWS);
+        }
+        if (hub != null && server != null && !server.trim().isEmpty()) openToInternet();
         if (shareNow) {
             Timer t = new Timer(1200, e -> {
                 if (!share.isRunning()) toggleShare();
@@ -130,9 +144,13 @@ final class DeskMeeting extends JFrame implements RoomClient.Listener {
             if (addr.isEmpty()) addr = "connect to Wi-Fi";
             JPanel info = new JPanel(new FlowLayout(FlowLayout.RIGHT, 10, 0));
             info.setOpaque(false);
-            info.add(DeskApp.label("Address: " + addr + "    Code: " + code, Font.BOLD, 14, DeskApp.TEAL));
+            info.add(internetLabel);
+            info.add(DeskApp.label("Code: " + code + "    Wi-Fi address: " + addr, Font.BOLD, 14, DeskApp.TEAL));
             JButton copy = DeskApp.button("Copy", DeskApp.INK_2, DeskApp.PAPER);
-            final String invite = "Join my Trustlink meeting. Address: " + addr + "  Code: " + code;
+            final String invite = server != null && !server.trim().isEmpty()
+                    ? "Join my Trustlink meeting from any network with code: " + code
+                    + "  (on the same Wi-Fi you can also use address " + addr + ")"
+                    : "Join my Trustlink meeting. Address: " + addr + "  Code: " + code;
             copy.addActionListener(e -> {
                 Toolkit.getDefaultToolkit().getSystemClipboard().setContents(new StringSelection(invite), null);
                 showToast("Invite copied. Paste it to the people who should join.");
@@ -262,6 +280,32 @@ final class DeskMeeting extends JFrame implements RoomClient.Listener {
         if (audio.isMicOn()) micButton.setText("Mic on " + "|".repeat(Math.max(1, audio.micLevel() / 12)));
     }
 
+    /** Lets people on other networks join with just the code. Runs in the background. */
+    private void openToInternet() {
+        internetLabel.setText("Internet: connecting…");
+        Thread t = new Thread(() -> {
+            try {
+                hub.openToInternet(server, reason -> SwingUtilities.invokeLater(() -> {
+                    if (leaving) return;
+                    internetLabel.setText("Internet: off");
+                    showToast("Internet joining stopped: " + reason);
+                }));
+                SwingUtilities.invokeLater(() -> {
+                    internetLabel.setText("Internet: ON · anyone with the code can join");
+                    internetLabel.setForeground(DeskApp.TEAL);
+                });
+            } catch (Exception e) {
+                SwingUtilities.invokeLater(() -> {
+                    internetLabel.setText("Internet: off");
+                    showToast("Could not open the meeting to the internet: " + e.getMessage()
+                            + " People on the same Wi-Fi can still join.");
+                });
+            }
+        }, "trustlink-open-internet");
+        t.setDaemon(true);
+        t.start();
+    }
+
     // ------------------------------------------------------------------ buttons
 
     private void toggleMic() {
@@ -279,7 +323,7 @@ final class DeskMeeting extends JFrame implements RoomClient.Listener {
             micButton.setBackground(DeskApp.TEAL);
             showToast("Tip: use headphones to avoid echo.");
         }
-        client.sendState(share.isRunning(), audio.isMicOn());
+        client.sendState(share.isRunning(), audio.isMicOn(), false);
     }
 
     private void toggleShare() {
@@ -300,7 +344,7 @@ final class DeskMeeting extends JFrame implements RoomClient.Listener {
         }
         shareButton.setText("Stop sharing");
         shareButton.setBackground(DeskApp.RED);
-        client.sendState(true, audio.isMicOn());
+        client.sendState(true, audio.isMicOn(), false);
         showToast("Everyone in the meeting can now see your screen.");
     }
 
@@ -309,7 +353,7 @@ final class DeskMeeting extends JFrame implements RoomClient.Listener {
         screens.remove(myId);
         shareButton.setText("Share screen");
         shareButton.setBackground(DeskApp.VIOLET);
-        client.sendState(false, audio.isMicOn());
+        client.sendState(false, audio.isMicOn(), false);
         if (control.isControlled()) stopBeingControlled();
         repaintPerson(myId);
     }
@@ -431,7 +475,7 @@ final class DeskMeeting extends JFrame implements RoomClient.Listener {
     public void onJoined(int id) {
         SwingUtilities.invokeLater(() -> {
             myId = id;
-            client.sendState(share.isRunning(), audio.isMicOn());
+            client.sendState(share.isRunning(), audio.isMicOn(), false);
             showToast(hub != null
                     ? "Meeting started. Click Copy and send the invite to the people who should join."
                     : "You joined the meeting.");
@@ -448,12 +492,14 @@ final class DeskMeeting extends JFrame implements RoomClient.Listener {
             for (Integer gone : before.keySet()) {
                 if (!people.containsKey(gone)) {
                     screens.remove(gone);
+                    cameras.remove(gone);
                     audio.mixer.forget(gone);
                     controlling.remove(gone);
                 }
             }
             for (Room.Person p : list) {
                 if (!p.sharing && p.id != myId) screens.remove(p.id);
+                if (!p.cameraOn) cameras.remove(p.id);
                 if (!p.canBeControlled()) controlling.remove(p.id);
             }
             rebuildGrid();
@@ -476,6 +522,18 @@ final class DeskMeeting extends JFrame implements RoomClient.Listener {
         Tile t = tiles.get(id);
         if (t != null) t.repaint();
         if (focusId == id) focusTile.repaint();
+    }
+
+    @Override
+    public void onCamera(int fromId, byte[] jpeg) {
+        try {
+            BufferedImage img = ImageIO.read(new ByteArrayInputStream(jpeg));
+            if (img == null) return;
+            cameras.put(fromId, img);
+            SwingUtilities.invokeLater(() -> repaintPerson(fromId));
+        } catch (Exception ignored) {
+            // Damaged picture: skip.
+        }
     }
 
     @Override
@@ -608,6 +666,9 @@ final class DeskMeeting extends JFrame implements RoomClient.Listener {
 
             Room.Person p = people.get(personId);
             BufferedImage img = screens.get(personId);
+            BufferedImage cam = cameras.get(personId);
+            boolean camOnly = img == null && cam != null;
+            if (camOnly) img = cam;
             if (img != null) {
                 double k = Math.min((w - 16) / (double) img.getWidth(), (h - 16) / (double) img.getHeight());
                 int iw = (int) (img.getWidth() * k);
@@ -615,7 +676,18 @@ final class DeskMeeting extends JFrame implements RoomClient.Listener {
                 int ix = (w - iw) / 2;
                 int iy = (h - ih) / 2;
                 g.drawImage(img, ix, iy, iw, ih, null);
-                imageRect = new Rectangle(ix + pad, iy, iw, ih);
+                imageRect = camOnly ? null : new Rectangle(ix + pad, iy, iw, ih);
+                if (!camOnly && cam != null) {
+                    // Camera as a small picture in the corner of the shared screen.
+                    int cw = Math.max(80, (int) (w * (big ? 0.22 : 0.3)));
+                    int ch = (int) (cw * cam.getHeight() / (double) cam.getWidth());
+                    int cx = w - cw - 12;
+                    int cy = h - ch - 44;
+                    g.drawImage(cam, cx, cy, cw, ch, null);
+                    g.setColor(DeskApp.PAPER);
+                    g.setStroke(new BasicStroke(2f));
+                    g.drawRect(cx, cy, cw, ch);
+                }
             } else {
                 imageRect = null;
                 String initials = initials(p != null ? p.name : "…");
@@ -651,6 +723,7 @@ final class DeskMeeting extends JFrame implements RoomClient.Listener {
                 chip(g, label, 10, h - 34, new Color(20, 17, 46, 210), DeskApp.PAPER);
                 int x = w - 10;
                 if (p.sharing) x = chipRight(g, "LIVE", x, 10, DeskApp.TEAL, DeskApp.INK);
+                if (p.cameraOn) x = chipRight(g, "Camera", x, 10, DeskApp.VIOLET, DeskApp.PAPER);
                 x = chipRight(g, p.micOn ? "Mic on" : "Muted", x, 10,
                         p.micOn ? new Color(20, 17, 46, 210) : new Color(90, 30, 30, 210), DeskApp.PAPER);
                 if (iControl) chipRight(g, "You control", x, 10, DeskApp.VIOLET, DeskApp.PAPER);
