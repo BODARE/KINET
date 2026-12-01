@@ -8,6 +8,7 @@ import android.os.Bundle;
 import android.os.SystemClock;
 import android.text.InputType;
 import android.view.MotionEvent;
+import android.view.View;
 import android.view.WindowManager;
 import android.widget.Button;
 import android.widget.EditText;
@@ -24,9 +25,13 @@ import java.nio.charset.StandardCharsets;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
-/** "View another phone": connects with the address + code and shows the live screen. */
+/**
+ * "View another phone": connects with the address + code and shows the live screen.
+ * Works the same for one helper or a whole classroom of students.
+ */
 public class ViewActivity extends Activity {
 
+    private LinearLayout form;
     private EditText addressInput;
     private EditText codeInput;
     private Button connectButton;
@@ -48,22 +53,25 @@ public class ViewActivity extends Activity {
 
         LinearLayout col = Ui.column(this);
 
-        col.addView(Ui.text(this, "View another phone", 26, Ui.INK, true));
+        form = new LinearLayout(this);
+        form.setOrientation(LinearLayout.VERTICAL);
+        form.addView(Ui.text(this, "View another phone", 26, Ui.INK, true));
 
         addressInput = Ui.input(this, "Phone address, e.g. 192.168.1.5",
                 InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
-        col.addView(addressInput, Ui.wide(this, 12));
+        form.addView(addressInput, Ui.wide(this, 12));
 
         codeInput = Ui.input(this, "Session code, e.g. K7PQM-4XWRT",
                 InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS
                         | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS | InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD);
-        col.addView(codeInput, Ui.wide(this, 4));
+        form.addView(codeInput, Ui.wide(this, 4));
+        col.addView(form, Ui.wide(this, 0));
 
         connectButton = Ui.button(this, "Connect", true);
         connectButton.setOnClickListener(v -> onConnectPressed());
         col.addView(connectButton, Ui.wide(this, 12));
 
-        statusView = Ui.text(this, "Both phones must be on the same Wi-Fi, or this phone joined to the other phone's hotspot.",
+        statusView = Ui.text(this, "Your phone must be on the same Wi-Fi as the sharing phone.",
                 14, Ui.MUTED, false);
         col.addView(statusView, Ui.wide(this, 10));
 
@@ -90,7 +98,7 @@ public class ViewActivity extends Activity {
         String address = addressInput.getText().toString().trim();
         String code = codeInput.getText().toString();
         if (address.isEmpty()) {
-            Toast.makeText(this, "Type the phone address shown on the other phone.", Toast.LENGTH_SHORT).show();
+            Toast.makeText(this, "Type the phone address shown on the sharing phone.", Toast.LENGTH_SHORT).show();
             return;
         }
         if (SecureChannel.normalize(code).length() != 10) {
@@ -109,6 +117,7 @@ public class ViewActivity extends Activity {
         boolean gotPicture = false;
         String endMessage;
         try {
+            s.setReceiveBufferSize(256 * 1024);
             s.connect(new InetSocketAddress(address, SecureChannel.PORT), 6000);
             s.setTcpNoDelay(true);
             SecureChannel ch = new SecureChannel(s.getInputStream(), s.getOutputStream(), code);
@@ -124,7 +133,7 @@ public class ViewActivity extends Activity {
                 runOnUiThread(() -> screen.setImageBitmap(picture));
                 if (!gotPicture) {
                     gotPicture = true;
-                    setStatus("Live. Tap the picture to show a pointer on the other phone.");
+                    runOnUiThread(this::enterLiveMode);
                 }
             }
         } catch (IOException e) {
@@ -133,11 +142,11 @@ public class ViewActivity extends Activity {
             } else if (gotPicture) {
                 endMessage = "Sharing ended on the other phone.";
             } else if (s.isConnected()) {
-                endMessage = "The other phone turned us away. Check the session code, "
-                        + "and make sure nobody else is already viewing.";
+                endMessage = "The sharing phone turned us away. Check the session code. "
+                        + "The session may also be full.";
             } else {
                 endMessage = "Could not reach that phone. Check the address, that sharing is started, "
-                        + "and that both phones are on the same Wi-Fi or hotspot.";
+                        + "and that you are on the same Wi-Fi.";
             }
         } finally {
             try {
@@ -149,11 +158,22 @@ public class ViewActivity extends Activity {
             socket = null;
         }
         final String message = endMessage;
-        runOnUiThread(() -> {
-            statusView.setText(message);
-            connectButton.setText("Connect");
-            screen.setImageDrawable(null);
-        });
+        runOnUiThread(() -> leaveLiveMode(message));
+    }
+
+    /** Hide the form so the shared screen uses the whole display, and keep the display on. */
+    private void enterLiveMode() {
+        form.setVisibility(View.GONE);
+        statusView.setText("Live. In one-to-one help, tap the picture to point.");
+        getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+    }
+
+    private void leaveLiveMode(String message) {
+        form.setVisibility(View.VISIBLE);
+        statusView.setText(message);
+        connectButton.setText("Connect");
+        screen.setImageDrawable(null);
+        getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
     }
 
     private void setStatus(String text) {

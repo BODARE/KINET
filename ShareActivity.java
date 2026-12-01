@@ -55,8 +55,8 @@ public class ShareActivity extends Activity {
         LinearLayout col = Ui.column(this);
 
         col.addView(Ui.text(this, "Share my screen", 28, Ui.INK, true));
-        col.addView(Ui.text(this, "Give the other person these two things. "
-                + "Both phones must be on the same Wi-Fi, or one phone's hotspot.", 15, Ui.MUTED, false),
+        col.addView(Ui.text(this, "Give these two things to the person (or class) who will watch. "
+                + "All phones must be on the same Wi-Fi, or your hotspot.", 15, Ui.MUTED, false),
                 Ui.wide(this, 8));
 
         col.addView(Ui.text(this, "PHONE ADDRESS", 13, Ui.VIOLET, true), Ui.wide(this, 24));
@@ -80,6 +80,12 @@ public class ShareActivity extends Activity {
         Button pointer = Ui.button(this, "Allow the helper's pointer (optional)", false);
         pointer.setOnClickListener(v -> openPointerSetting());
         col.addView(pointer, Ui.wide(this, 24));
+
+        col.addView(Ui.text(this, "Teaching a class? Everyone with the code can watch at the same time "
+                + "(up to " + ShareService.MAX_VIEWERS + "). Use a good Wi-Fi router, as phone hotspots "
+                + "only allow about 10 devices. With many viewers the picture updates 2–3 times a second, "
+                + "which is perfect for slides, notes and code.", 14, Ui.MUTED, false),
+                Ui.wide(this, 20));
 
         col.addView(Ui.text(this, "Android will show a notification the whole time you are sharing. "
                 + "Tap Stop there or here at any moment. Only share your code with someone you know — "

@@ -36,12 +36,16 @@ public class MainActivity extends Activity {
         TextView tagline = Ui.centered(this, "Help is one tap away", 17, Ui.MUTED, false);
         col.addView(tagline, Ui.wide(this, 4));
 
-        TextView badge = Ui.centered(this, "Test version 0.1", 13, Ui.VIOLET, true);
+        TextView badge = Ui.centered(this, "Version 0.3 · Meetings", 13, Ui.VIOLET, true);
         col.addView(badge, Ui.wide(this, 8));
 
-        Button share = Ui.button(this, "Share my screen", true);
+        Button meeting = Ui.button(this, "Meetings (many devices)", true);
+        meeting.setOnClickListener(v -> startActivity(new Intent(this, MeetingActivity.class)));
+        col.addView(meeting, Ui.wide(this, 40));
+
+        Button share = Ui.button(this, "Share my screen", false);
         share.setOnClickListener(v -> startActivity(new Intent(this, ShareActivity.class)));
-        col.addView(share, Ui.wide(this, 40));
+        col.addView(share, Ui.wide(this, 12));
 
         Button view = Ui.button(this, "View another phone", false);
         view.setOnClickListener(v -> startActivity(new Intent(this, ViewActivity.class)));

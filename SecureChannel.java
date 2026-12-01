@@ -2,6 +2,7 @@ package app.kinet.test;
 
 import java.io.BufferedInputStream;
 import java.io.BufferedOutputStream;
+import java.io.ByteArrayOutputStream;
 import java.io.DataInputStream;
 import java.io.DataOutputStream;
 import java.io.IOException;
@@ -18,7 +19,7 @@ import javax.crypto.spec.PBEKeySpec;
 import javax.crypto.spec.SecretKeySpec;
 
 /**
- * Encrypted messages between the two phones.
+ * Encrypted messages between phones.
  *
  * Every message is sealed with AES-GCM using a key made from the session code.
  * The code is never sent over the network, so a phone that does not know the
@@ -48,14 +49,64 @@ final class SecureChannel {
         }
     }
 
-    private final SecretKeySpec key;
+    /**
+     * Holds the key for one session. The sharing phone makes ONE Sealer and uses it to
+     * lock each screen picture once, then sends the same locked bytes to every viewer.
+     */
+    static final class Sealer {
+        private final SecretKeySpec key;
+
+        Sealer(String code) throws IOException {
+            this.key = deriveKey(code);
+        }
+
+        /** Returns the complete message, ready to write to a socket. */
+        byte[] seal(byte type, byte[] body) throws IOException {
+            byte[] iv = new byte[IV_LENGTH];
+            RANDOM.nextBytes(iv);
+            byte[] sealed;
+            try {
+                Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
+                cipher.init(Cipher.ENCRYPT_MODE, key, new GCMParameterSpec(TAG_BITS, iv));
+                cipher.updateAAD(new byte[]{type});
+                sealed = cipher.doFinal(body);
+            } catch (Exception e) {
+                throw new IOException("Encryption failed", e);
+            }
+            ByteArrayOutputStream wire = new ByteArrayOutputStream(4 + 1 + IV_LENGTH + sealed.length);
+            DataOutputStream d = new DataOutputStream(wire);
+            d.writeInt(1 + IV_LENGTH + sealed.length);
+            d.writeByte(type);
+            d.write(iv);
+            d.write(sealed);
+            d.flush();
+            return wire.toByteArray();
+        }
+
+        Message open(byte type, byte[] iv, byte[] sealed) throws IOException {
+            try {
+                Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
+                cipher.init(Cipher.DECRYPT_MODE, key, new GCMParameterSpec(TAG_BITS, iv));
+                cipher.updateAAD(new byte[]{type});
+                return new Message(type, cipher.doFinal(sealed));
+            } catch (Exception e) {
+                throw new WrongCodeException();
+            }
+        }
+    }
+
+    private final Sealer sealer;
     private final DataInputStream in;
     private final DataOutputStream out;
 
     SecureChannel(InputStream in, OutputStream out, String code) throws IOException {
-        this.key = deriveKey(code);
+        this(in, out, new Sealer(code));
+    }
+
+    SecureChannel(InputStream in, OutputStream out, Sealer sealer) {
+        this.sealer = sealer;
         this.in = new DataInputStream(new BufferedInputStream(in));
-        this.out = new DataOutputStream(new BufferedOutputStream(out));
+        this.out = new DataOutputStream(new BufferedOutputStream(out, 64 * 1024));
     }
 
     /** A fresh 10-character code such as "K7PQM-4XWRT" for every sharing session. */
@@ -89,22 +140,13 @@ final class SecureChannel {
         }
     }
 
-    synchronized void send(byte type, byte[] body) throws IOException {
-        byte[] iv = new byte[IV_LENGTH];
-        RANDOM.nextBytes(iv);
-        byte[] sealed;
-        try {
-            Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
-            cipher.init(Cipher.ENCRYPT_MODE, key, new GCMParameterSpec(TAG_BITS, iv));
-            cipher.updateAAD(new byte[]{type});
-            sealed = cipher.doFinal(body);
-        } catch (Exception e) {
-            throw new IOException("Encryption failed", e);
-        }
-        out.writeInt(1 + IV_LENGTH + sealed.length);
-        out.writeByte(type);
-        out.write(iv);
-        out.write(sealed);
+    void send(byte type, byte[] body) throws IOException {
+        sendSealed(sealer.seal(type, body));
+    }
+
+    /** Writes a message that was already sealed with {@link Sealer#seal}. */
+    synchronized void sendSealed(byte[] wire) throws IOException {
+        out.write(wire);
         out.flush();
     }
 
@@ -118,14 +160,7 @@ final class SecureChannel {
         in.readFully(iv);
         byte[] sealed = new byte[length - 1 - IV_LENGTH];
         in.readFully(sealed);
-        try {
-            Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
-            cipher.init(Cipher.DECRYPT_MODE, key, new GCMParameterSpec(TAG_BITS, iv));
-            cipher.updateAAD(new byte[]{type});
-            return new Message(type, cipher.doFinal(sealed));
-        } catch (Exception e) {
-            throw new WrongCodeException();
-        }
+        return sealer.open(type, iv, sealed);
     }
 
     /** Thrown when a message cannot be opened, which almost always means the code was wrong. */

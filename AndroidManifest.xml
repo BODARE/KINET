@@ -10,7 +10,12 @@
     <!-- Optional: lets the helper's pointer dot appear on the shared screen -->
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
 
-    <!-- No contacts, photos, files, SMS, location, camera or microphone permissions. -->
+    <!-- Meetings: voice (only while you turn the mic on) and speakerphone -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
+
+    <!-- No contacts, photos, files, SMS, location or camera permissions. -->
 
     <application
         android:allowBackup="false"
@@ -37,6 +42,17 @@
             android:name=".ViewActivity"
             android:exported="false"
             android:windowSoftInputMode="adjustResize" />
+
+        <activity
+            android:name=".MeetingActivity"
+            android:exported="false"
+            android:launchMode="singleTask"
+            android:windowSoftInputMode="adjustResize" />
+
+        <service
+            android:name=".MeetingService"
+            android:exported="false"
+            android:foregroundServiceType="mediaProjection|microphone" />
 
         <service
             android:name=".ShareService"

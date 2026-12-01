@@ -37,11 +37,15 @@ import java.net.InetSocketAddress;
 import java.net.ServerSocket;
 import java.net.Socket;
 import java.nio.ByteBuffer;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicReference;
 
 /**
- * Runs while the screen is being shared. Captures the screen, and sends the
- * encrypted pictures to ONE viewer that knows the session code. Nothing is saved.
+ * Runs while the screen is being shared. Captures the screen, locks (encrypts) each
+ * picture ONCE, and sends the same locked picture to every viewer who knows the
+ * session code. Supports a whole classroom: up to {@link #MAX_VIEWERS} viewers.
+ * Nothing is saved.
  */
 public class ShareService extends Service {
 
@@ -50,20 +54,24 @@ public class ShareService extends Service {
     static final String EXTRA_PERMISSION = "permission";
     static final String EXTRA_CODE = "code";
 
+    /** Upper limit on viewers at one time. */
+    static final int MAX_VIEWERS = 250;
+
     static volatile boolean running = false;
     static volatile String status = "Not sharing.";
     static volatile String currentCode = null;
+    static volatile int viewerCount = 0;
 
     private static final String CHANNEL_ID = "kinet_sharing";
     private static final int NOTIFICATION_ID = 7;
-    private static final long FRAME_GAP_MS = 110;      // about 9 pictures a second
-    private static final long IDLE_FRAME_GAP_MS = 1000; // while nobody is watching
 
     private final Handler main = new Handler(Looper.getMainLooper());
     private final Object frameLock = new Object();
+    /** The newest screen picture, already encrypted and ready to send. */
     private final AtomicReference<byte[]> latestFrame = new AtomicReference<>();
-    private final AtomicReference<Socket> viewer = new AtomicReference<>();
+    private final Set<Socket> viewers = ConcurrentHashMap.newKeySet();
 
+    private SecureChannel.Sealer sealer;
     private MediaProjection projection;
     private VirtualDisplay virtualDisplay;
     private ImageReader imageReader;
@@ -102,7 +110,14 @@ public class ShareService extends Service {
         }
 
         // Android requires the notification to be showing before capture starts.
-        goForeground("Waiting for the other phone to connect…");
+        goForeground(waitingText());
+
+        try {
+            sealer = new SecureChannel.Sealer(code);
+        } catch (IOException e) {
+            stopSelf();
+            return START_NOT_STICKY;
+        }
 
         MediaProjectionManager mpm = (MediaProjectionManager) getSystemService(MEDIA_PROJECTION_SERVICE);
         projection = mpm.getMediaProjection(resultCode, permission);
@@ -111,6 +126,7 @@ public class ShareService extends Service {
             return START_NOT_STICKY;
         }
         currentCode = code;
+        viewerCount = 0;
         running = true;
         projection.registerCallback(new MediaProjection.Callback() {
             @Override
@@ -120,11 +136,21 @@ public class ShareService extends Service {
         }, main);
 
         startCapture();
-        startServer(code);
+        startServer();
         return START_NOT_STICKY;
     }
 
     // ---------------------------------------------------------------- notification
+
+    private static String waitingText() {
+        return "Waiting for viewers to connect…";
+    }
+
+    private static String watchingText(int count) {
+        if (count <= 0) return waitingText();
+        if (count == 1) return "1 person is viewing your screen.";
+        return count + " people are viewing your screen.";
+    }
 
     private Notification buildNotification(String text) {
         NotificationManager nm = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
@@ -147,6 +173,7 @@ public class ShareService extends Service {
                 .setContentTitle("Kinet is sharing your screen")
                 .setContentText(text)
                 .setOngoing(true)
+                .setOnlyAlertOnce(true)
                 .setContentIntent(open)
                 .addAction(stopAction)
                 .build();
@@ -162,7 +189,11 @@ public class ShareService extends Service {
         }
     }
 
-    private void updateStatus(String text) {
+    /** Called on the main thread whenever viewers join or leave. */
+    private void refreshViewerCount() {
+        int count = viewers.size();
+        viewerCount = count;
+        String text = watchingText(count);
         status = text;
         if (!running) return;
         NotificationManager nm = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
@@ -179,7 +210,7 @@ public class ShareService extends Service {
         screenWidth = metrics.widthPixels;
         screenHeight = metrics.heightPixels;
 
-        // Half size keeps it fast on normal Wi-Fi and saves battery.
+        // Half size keeps it fast and saves battery and Wi-Fi.
         int width = Math.max(2, (screenWidth / 2) & ~1);
         int height = Math.max(2, (screenHeight / 2) & ~1);
         int dpi = Math.max(1, metrics.densityDpi / 2);
@@ -195,14 +226,33 @@ public class ShareService extends Service {
                 imageReader.getSurface(), null, captureHandler);
     }
 
+    /**
+     * More viewers = fewer pictures per second, so the phone's Wi-Fi can keep up.
+     * 1 viewer ≈ 9 per second, a full class ≈ 2–3 per second (fine for slides, notes, code).
+     */
+    static long frameGapFor(int viewers) {
+        if (viewers <= 0) return 1000;
+        if (viewers == 1) return 110;
+        if (viewers <= 10) return 160;
+        if (viewers <= 40) return 250;
+        if (viewers <= 100) return 350;
+        return 500;
+    }
+
+    static int jpegQualityFor(int viewers) {
+        if (viewers <= 1) return 55;
+        if (viewers <= 40) return 45;
+        return 38;
+    }
+
     private void onImageAvailable(ImageReader reader) {
         Image image = null;
         try {
             image = reader.acquireLatestImage();
             if (image == null) return;
+            int count = viewers.size();
             long now = SystemClock.uptimeMillis();
-            long gap = viewer.get() != null ? FRAME_GAP_MS : IDLE_FRAME_GAP_MS;
-            if (now - lastFrameAt < gap) return;
+            if (now - lastFrameAt < frameGapFor(count)) return;
             lastFrameAt = now;
 
             Image.Plane plane = image.getPlanes()[0];
@@ -216,11 +266,12 @@ public class ShareService extends Service {
             Bitmap exact = paddedWidth == width ? padded : Bitmap.createBitmap(padded, 0, 0, width, height);
 
             ByteArrayOutputStream jpeg = new ByteArrayOutputStream(96 * 1024);
-            exact.compress(Bitmap.CompressFormat.JPEG, 55, jpeg);
+            exact.compress(Bitmap.CompressFormat.JPEG, jpegQualityFor(count), jpeg);
             if (exact != padded) exact.recycle();
             padded.recycle();
 
-            latestFrame.set(jpeg.toByteArray());
+            // Lock the picture once; every viewer receives the same locked bytes.
+            latestFrame.set(sealer.seal(SecureChannel.FRAME, jpeg.toByteArray()));
             synchronized (frameLock) {
                 frameLock.notifyAll();
             }
@@ -233,47 +284,52 @@ public class ShareService extends Service {
 
     // ---------------------------------------------------------------- network
 
-    private void startServer(String code) {
+    private void startServer() {
         Thread t = new Thread(() -> {
             try {
                 ServerSocket ss = new ServerSocket();
                 ss.setReuseAddress(true);
-                ss.bind(new InetSocketAddress(SecureChannel.PORT));
+                ss.bind(new InetSocketAddress(SecureChannel.PORT), 256);
                 serverSocket = ss;
                 while (running) {
                     Socket s = ss.accept();
-                    handleViewer(s, code);
+                    handleViewer(s);
                 }
             } catch (IOException e) {
                 if (running) {
-                    main.post(() -> updateStatus("Could not start sharing on this network. Try again."));
+                    main.post(() -> status = "Could not start sharing on this network. Stop and try again.");
                 }
             }
         }, "kinet-server");
         t.start();
     }
 
-    private void handleViewer(Socket socket, String code) {
+    private void handleViewer(Socket socket) {
         Thread t = new Thread(() -> {
             boolean admitted = false;
             try {
                 socket.setTcpNoDelay(true);
+                socket.setSendBufferSize(256 * 1024);
                 socket.setSoTimeout(15000);
-                SecureChannel channel = new SecureChannel(socket.getInputStream(), socket.getOutputStream(), code);
+                SecureChannel channel = new SecureChannel(socket.getInputStream(), socket.getOutputStream(), sealer);
 
                 // The first message must open correctly with our code, or the phone is turned away.
                 SecureChannel.Message hello = channel.receive();
                 if (hello.type != SecureChannel.HELLO) throw new IOException("Not a Kinet viewer");
-                if (!viewer.compareAndSet(null, socket)) throw new IOException("Someone is already watching");
+                synchronized (viewers) {
+                    if (viewers.size() >= MAX_VIEWERS) throw new IOException("Session is full");
+                    viewers.add(socket);
+                }
                 admitted = true;
                 socket.setSoTimeout(0);
-                main.post(() -> updateStatus("Someone is viewing your screen now. Tap Stop to end."));
+                main.post(this::refreshViewerCount);
 
                 Thread incoming = new Thread(() -> {
                     try {
                         while (true) {
                             SecureChannel.Message m = channel.receive();
-                            if (m.type == SecureChannel.POINTER && m.body.length == 8) {
+                            // Pointer only in one-to-one help. In a class, viewers cannot draw on your screen.
+                            if (m.type == SecureChannel.POINTER && m.body.length == 8 && viewers.size() == 1) {
                                 ByteBuffer b = ByteBuffer.wrap(m.body);
                                 float x = b.getFloat();
                                 float y = b.getFloat();
@@ -291,6 +347,8 @@ public class ShareService extends Service {
                 }, "kinet-viewer-in");
                 incoming.start();
 
+                // Each viewer gets the newest picture; a slow phone simply skips pictures
+                // instead of slowing everyone else down.
                 byte[] lastSent = null;
                 while (running && !socket.isClosed()) {
                     byte[] frame;
@@ -302,7 +360,7 @@ public class ShareService extends Service {
                         }
                     }
                     if (frame != null && frame != lastSent) {
-                        channel.send(SecureChannel.FRAME, frame);
+                        channel.sendSealed(frame);
                         lastSent = frame;
                     }
                 }
@@ -313,8 +371,9 @@ public class ShareService extends Service {
                 // Connection ended.
             } finally {
                 closeQuietly(socket);
-                if (admitted && viewer.compareAndSet(socket, null) && running) {
-                    main.post(() -> updateStatus("The viewer left. Waiting for the other phone to connect…"));
+                if (admitted) {
+                    viewers.remove(socket);
+                    if (running) main.post(this::refreshViewerCount);
                 }
             }
         }, "kinet-viewer");
@@ -391,11 +450,12 @@ public class ShareService extends Service {
     public void onDestroy() {
         running = false;
         currentCode = null;
+        viewerCount = 0;
         status = "Not sharing.";
         main.removeCallbacks(hidePointer);
 
-        Socket v = viewer.getAndSet(null);
-        if (v != null) closeQuietly(v);
+        for (Socket s : viewers) closeQuietly(s);
+        viewers.clear();
         ServerSocket ss = serverSocket;
         if (ss != null) {
             try {
