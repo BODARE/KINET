@@ -98,17 +98,17 @@ final class MeetingSession implements RoomClient.Listener {
     }
 
     private void openToInternet(String server) {
-        internetStatus = "Internet: connecting…";
+        internetStatus = "Connecting to the Trustlink server… (up to a minute the first time)";
         Thread t = new Thread(() -> {
             try {
                 hub.openToInternet(server, reason -> {
-                    internetStatus = "Internet: off (" + reason + ")";
+                    internetStatus = "Not connected to the Trustlink server: " + reason;
                     Ui u = ui;
                     if (u != null) u.refresh();
                 });
-                internetStatus = "Internet: ON · anyone with the code can join";
+                internetStatus = "Ready: anyone with the link or code can join";
             } catch (Exception e) {
-                internetStatus = "Internet: off. " + e.getMessage();
+                internetStatus = "Could not reach the Trustlink server. Check mobile data or Wi-Fi. " + e.getMessage();
             }
             Ui u = ui;
             if (u != null) u.refresh();

@@ -41,6 +41,12 @@ final class Room {
     /** Screen and camera pictures share one "newest only" slot per person; this separates them. */
     static final int CAMERA_KEY = 0x40000000;
 
+    /**
+     * The Trustlink internet server everyone uses by default, so nobody has to type an address.
+     * (Can still be changed in the app's Settings.)
+     */
+    static final String DEFAULT_SERVER = "https://trustlink-relay.onrender.com";
+
     static final String KIND_ANDROID = "android";
     static final String KIND_WINDOWS = "windows";
 
@@ -190,6 +196,75 @@ final class Room {
             people.add(new Person(id, name, kind, sharing, mic, camera));
         }
         return people;
+    }
+
+    // ------------------------------------------------------------------ meeting codes and links
+
+    private static final java.util.regex.Pattern CODE_PATTERN =
+            java.util.regex.Pattern.compile("(?i)(?<![A-Z0-9])([A-HJKMNP-Z2-9]{5})-?([A-HJKMNP-Z2-9]{5})(?![A-Z0-9])");
+
+    /**
+     * Finds the meeting code in whatever the person typed or pasted: "K7PQM-4XWRT", "k7pqm4xwrt",
+     * or a whole invite link. Returns "K7PQM-4XWRT", or null if there is no code.
+     */
+    static String findCode(String text) {
+        if (text == null) return null;
+        String t = text.trim();
+        int hash = t.indexOf('#');
+        if (hash >= 0) t = t.substring(hash + 1) + " " + t.substring(0, hash); // look after # first
+        int q = t.toLowerCase(java.util.Locale.ROOT).indexOf("code=");
+        if (q >= 0) t = t.substring(q + 5) + " " + t;
+        java.util.regex.Matcher m = CODE_PATTERN.matcher(t);
+        if (!m.find()) return null;
+        return (m.group(1) + "-" + m.group(2)).toUpperCase(java.util.Locale.ROOT);
+    }
+
+    /** If the pasted text is an invite link, the server it points to (e.g. "https://x.onrender.com"); else null. */
+    static String findServer(String text) {
+        if (text == null) return null;
+        String t = text.trim();
+        try {
+            if (t.toLowerCase(java.util.Locale.ROOT).startsWith("trustlink://")) {
+                java.net.URI u = java.net.URI.create(t);
+                String q = u.getRawQuery();
+                if (q == null) return null;
+                for (String part : q.split("&")) {
+                    if (part.startsWith("server=")) {
+                        String host = java.net.URLDecoder.decode(part.substring(7), "UTF-8").trim();
+                        if (host.matches("[A-Za-z0-9.-]+(:[0-9]+)?")) return "https://" + host;
+                    }
+                }
+                return null;
+            }
+            int start = t.indexOf("https://");
+            if (start < 0) return null;
+            java.net.URI u = java.net.URI.create(t.substring(start).split("\\s")[0]);
+            if (u.getHost() == null || u.getPath() == null || !u.getPath().startsWith("/join")) return null;
+            return "https://" + u.getHost() + (u.getPort() > 0 ? ":" + u.getPort() : "");
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    /** "https://x.onrender.com" -> "x.onrender.com" (no scheme, no path). */
+    static String serverHost(String server) {
+        String s = server == null ? "" : server.trim();
+        s = s.replaceFirst("(?i)^(https?|wss?)://", "");
+        int slash = s.indexOf('/');
+        if (slash >= 0) s = s.substring(0, slash);
+        return s;
+    }
+
+    /**
+     * The link to share. The code is after "#", which browsers never send to the server,
+     * so even the invite page cannot learn the code.
+     */
+    static String inviteLink(String server, String code) {
+        return "https://" + serverHost(server) + "/join#" + code;
+    }
+
+    static String inviteText(String server, String code) {
+        return "Join my Trustlink meeting:\n" + inviteLink(server, code) + "\nOr open Trustlink, tap Join and type the code: " + code;
     }
 
     /** Keeps names short and printable. */

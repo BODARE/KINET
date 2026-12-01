@@ -18,7 +18,6 @@ import android.view.MotionEvent;
 import android.view.View;
 import android.view.WindowManager;
 import android.widget.Button;
-import android.widget.CheckBox;
 import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
@@ -41,8 +40,6 @@ public class MeetingActivity extends Activity implements MeetingSession.Ui {
     private static final int REQUEST_CAPTURE = 51;
     private static final int REQUEST_MIC = 52;
     private static final int REQUEST_CAMERA = 54;
-    /** Address of the Trustlink internet server; typed once and remembered on this phone. */
-    static final String DEFAULT_SERVER = "";
 
     private LinearLayout root;
     private final Map<Integer, ImageView> tileImages = new HashMap<>();
@@ -60,6 +57,9 @@ public class MeetingActivity extends Activity implements MeetingSession.Ui {
     private int focusId = -1;
     private String shownPeopleKey = "";
 
+    /** Code and server from a tapped invite link, waiting to be joined. */
+    private String pendingCode;
+
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
@@ -68,6 +68,25 @@ public class MeetingActivity extends Activity implements MeetingSession.Ui {
         root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         setContentView(root);
+        readInviteLink(getIntent());
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        readInviteLink(intent);
+        if (MeetingSession.current == null) showSetup();
+    }
+
+    /** A tapped invite link (trustlink://join?code=…&server=…) fills in the code and the server. */
+    private void readInviteLink(Intent intent) {
+        if (intent == null || intent.getData() == null) return;
+        String link = intent.getData().toString();
+        String code = Room.findCode(link);
+        String server = Room.findServer(link);
+        if (server != null) saveServer(server);
+        if (code != null) pendingCode = code;
     }
 
     @Override
@@ -99,13 +118,29 @@ public class MeetingActivity extends Activity implements MeetingSession.Ui {
         super.onBackPressed(); // the meeting keeps running; reopen it from the home screen
     }
 
+    private SharedPreferences prefs() {
+        return getSharedPreferences("trustlink", MODE_PRIVATE);
+    }
+
     private String savedServer() {
-        return getSharedPreferences("trustlink", MODE_PRIVATE).getString("server", DEFAULT_SERVER);
+        String s = prefs().getString("server", "");
+        return s == null || s.trim().isEmpty() ? Room.DEFAULT_SERVER : s;
     }
 
     private void saveServer(String server) {
-        SharedPreferences.Editor e = getSharedPreferences("trustlink", MODE_PRIVATE).edit();
+        SharedPreferences.Editor e = prefs().edit();
         e.putString("server", server == null ? "" : server.trim());
+        e.apply();
+    }
+
+    private String savedName() {
+        String n = prefs().getString("name", "");
+        return n == null ? "" : n;
+    }
+
+    private void saveName(String name) {
+        SharedPreferences.Editor e = prefs().edit();
+        e.putString("name", name == null ? "" : name.trim());
         e.apply();
     }
 
@@ -113,95 +148,108 @@ public class MeetingActivity extends Activity implements MeetingSession.Ui {
 
     private void showSetup() {
         root.removeAllViews();
+        root.setBackgroundColor(Ui.PAPER);
         getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         ScrollView scroll = new ScrollView(this);
         scroll.setBackgroundColor(Ui.PAPER);
         LinearLayout col = Ui.column(this);
 
         col.addView(Ui.text(this, "Trustlink Meetings", 28, Ui.INK, true));
-        col.addView(Ui.text(this, "Many phones and computers in one room. Share screens and cameras, talk, "
-                + "and control computers that allow it. Join from any network with just the code.", 15, Ui.MUTED, false),
-                Ui.wide(this, 6));
+        col.addView(Ui.text(this, "Works on mobile data or any Wi-Fi. No address needed: "
+                + "just share the link or the code.", 15, Ui.MUTED, false), Ui.wide(this, 6));
 
         col.addView(Ui.text(this, "YOUR NAME", 13, Ui.VIOLET, true), Ui.wide(this, 22));
         EditText name = Ui.input(this, "Your name", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_WORDS);
+        name.setText(savedName());
         col.addView(name, Ui.wide(this, 4));
 
-        col.addView(Ui.text(this, "INTERNET SERVER (for any network)", 13, Ui.VIOLET, true), Ui.wide(this, 18));
-        EditText server = Ui.input(this, "e.g. trustlink-relay.onrender.com",
-                InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
-        server.setText(savedServer());
-        col.addView(server, Ui.wide(this, 4));
-
-        CheckBox anyNetwork = new CheckBox(this);
-        anyNetwork.setText("Let people join from any network (4G, other Wi-Fi)");
-        anyNetwork.setTextColor(Ui.INK);
-        anyNetwork.setChecked(!savedServer().isEmpty());
-        col.addView(anyNetwork, Ui.wide(this, 12));
-
-        Button host = Ui.button(this, "Host a meeting", true);
-        host.setOnClickListener(v -> {
-            String srv = server.getText().toString().trim();
-            if (anyNetwork.isChecked() && srv.isEmpty()) {
-                Toast.makeText(this, "Type the internet server address first.", Toast.LENGTH_LONG).show();
-                return;
-            }
-            saveServer(srv);
+        Button create = Ui.button(this, "Create meeting", true);
+        create.setOnClickListener(v -> {
+            saveName(name.getText().toString());
             try {
-                MeetingSession s = MeetingSession.host(this, name.getText().toString(),
-                        anyNetwork.isChecked() ? srv : null);
+                MeetingSession s = MeetingSession.host(this, name.getText().toString(), savedServer());
                 s.ui = this;
                 showMeeting();
+                shareInvite(s); // offer to send the link right away
             } catch (IOException e) {
                 Toast.makeText(this, "Could not start a meeting on this phone.", Toast.LENGTH_LONG).show();
             }
         });
-        col.addView(host, Ui.wide(this, 16));
+        col.addView(create, Ui.wide(this, 18));
 
         col.addView(Ui.text(this, "JOIN A MEETING", 13, Ui.VIOLET, true), Ui.wide(this, 28));
-        col.addView(Ui.text(this, "Same Wi-Fi: type the host address. Any network: leave it empty.",
-                13, Ui.MUTED, false), Ui.wide(this, 4));
-        EditText address = Ui.input(this, "Host address (optional), e.g. 192.168.1.5",
+        EditText code = Ui.input(this, "Paste the link or type the code",
                 InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
-        col.addView(address, Ui.wide(this, 4));
-        EditText code = Ui.input(this, "Room code, e.g. K7PQM-4XWRT",
-                InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS
-                        | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS | InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD);
+        if (pendingCode != null) code.setText(pendingCode);
         col.addView(code, Ui.wide(this, 4));
         Button join = Ui.button(this, "Join meeting", false);
-        join.setOnClickListener(v -> {
-            String a = address.getText().toString().trim();
-            String c = code.getText().toString();
-            String srv = server.getText().toString().trim();
-            if (SecureChannel.normalize(c).length() != 10) {
-                Toast.makeText(this, "Type the 10-character room code.", Toast.LENGTH_LONG).show();
-                return;
-            }
-            if (a.isEmpty() && srv.isEmpty()) {
-                Toast.makeText(this, "To join from any network, type the internet server address.", Toast.LENGTH_LONG).show();
-                return;
-            }
-            saveServer(srv);
-            if (a.isEmpty()) {
-                Toast.makeText(this, "Connecting through the internet… the first time can take up to a minute.",
-                        Toast.LENGTH_LONG).show();
-            }
-            MeetingSession s = MeetingSession.join(this, name.getText().toString(), a, c, srv);
-            s.ui = this;
-            showMeeting();
-        });
+        join.setOnClickListener(v -> joinFrom(name.getText().toString(), code.getText().toString()));
         col.addView(join, Ui.wide(this, 12));
 
-        TextView note = Ui.text(this, "Private by design: screens, cameras and voices are locked with the room code. "
-                + "The internet server only passes along locked data and never sees the code. "
+        TextView note = Ui.text(this, "Private by design: screens, cameras and voices are locked with the meeting "
+                + "code. The Trustlink server only passes along locked data and never sees the code. "
                 + "Nothing is recorded or saved.", 13, Ui.MUTED, false);
         note.setBackground(Ui.card(this));
         int p = Ui.dp(this, 14);
         note.setPadding(p, p, p, p);
         col.addView(note, Ui.wide(this, 28));
 
+        Button settings = Ui.button(this, "Settings", false);
+        settings.setOnClickListener(v -> showSettings());
+        col.addView(settings, Ui.wide(this, 16));
+
         scroll.addView(col);
         root.addView(scroll, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
+
+        // Opened from an invite link: join straight away if we already know the name.
+        if (pendingCode != null && !savedName().isEmpty()) {
+            String c = pendingCode;
+            pendingCode = null;
+            joinFrom(savedName(), c);
+        }
+    }
+
+    private void joinFrom(String name, String text) {
+        String c = Room.findCode(text);
+        if (c == null) {
+            Toast.makeText(this, "Paste the invite link or type the 10-character code.", Toast.LENGTH_LONG).show();
+            return;
+        }
+        String linkServer = Room.findServer(text);
+        if (linkServer != null) saveServer(linkServer);
+        if (name.trim().isEmpty()) {
+            pendingCode = c;
+            Toast.makeText(this, "Type your name first.", Toast.LENGTH_LONG).show();
+            showSetup();
+            return;
+        }
+        saveName(name);
+        pendingCode = null;
+        Toast.makeText(this, "Joining… the first time can take up to a minute.", Toast.LENGTH_LONG).show();
+        MeetingSession s = MeetingSession.join(this, name, null, c, savedServer());
+        s.ui = this;
+        showMeeting();
+    }
+
+    private void showSettings() {
+        EditText server = Ui.input(this, Room.DEFAULT_SERVER,
+                InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+        server.setText(savedServer());
+        new AlertDialog.Builder(this)
+                .setTitle("Trustlink server")
+                .setMessage("Only change this if you run your own Trustlink server.")
+                .setView(server)
+                .setPositiveButton("Save", (d, w) -> saveServer(server.getText().toString()))
+                .setNegativeButton("Use default", (d, w) -> saveServer(""))
+                .show();
+    }
+
+    /** Opens the phone's share menu (WhatsApp, SMS, email…) with the meeting link. */
+    private void shareInvite(MeetingSession s) {
+        Intent send = new Intent(Intent.ACTION_SEND);
+        send.setType("text/plain");
+        send.putExtra(Intent.EXTRA_TEXT, Room.inviteText(savedServer(), s.code));
+        startActivity(Intent.createChooser(send, "Send the meeting link"));
     }
 
     // ------------------------------------------------------------------ in a meeting
@@ -233,13 +281,13 @@ public class MeetingActivity extends Activity implements MeetingSession.Ui {
         countView = Ui.text(this, "", 13, 0xFFC9C5E8, false);
         header.addView(countView);
         if (s.isHost) {
-            TextView info = Ui.text(this, "Code: " + s.code
-                    + "\nWi-Fi address: " + Net.describe().replace("\n", "  or  ")
-                    + (s.internetStatus.isEmpty() ? "" : "\n" + s.internetStatus), 15, Ui.TEAL, true);
+            TextView info = Ui.text(this, "Code: " + s.code + "\n" + Room.inviteLink(savedServer(), s.code)
+                    + (s.internetStatus.isEmpty() ? "" : "\n" + s.internetStatus), 14, Ui.TEAL, true);
             info.setTextIsSelectable(true);
             header.addView(info, Ui.wide(this, 6));
-        } else if (s.viaInternet) {
-            header.addView(Ui.text(this, "Joined over the internet", 13, Ui.TEAL, false));
+            Button share = Ui.button(this, "Share meeting link", true);
+            share.setOnClickListener(v -> shareInvite(s));
+            header.addView(share, Ui.wide(this, 8));
         }
         root.addView(header);
 

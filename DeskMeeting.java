@@ -107,7 +107,7 @@ final class DeskMeeting extends JFrame implements RoomClient.Listener {
         buildUi();
         audio.startSpeaker();
         if (host == null) {
-            showToast("Connecting through the internet server… this can take up to a minute the first time.");
+            showToast("Joining… the first time can take up to a minute.");
             client.connectViaInternet(server, code, myName, Room.KIND_WINDOWS);
         } else {
             client.connect(host, Room.PORT, code, myName, Room.KIND_WINDOWS);
@@ -145,15 +145,14 @@ final class DeskMeeting extends JFrame implements RoomClient.Listener {
             JPanel info = new JPanel(new FlowLayout(FlowLayout.RIGHT, 10, 0));
             info.setOpaque(false);
             info.add(internetLabel);
-            info.add(DeskApp.label("Code: " + code + "    Wi-Fi address: " + addr, Font.BOLD, 14, DeskApp.TEAL));
-            JButton copy = DeskApp.button("Copy", DeskApp.INK_2, DeskApp.PAPER);
+            info.add(DeskApp.label("Code: " + code, Font.BOLD, 15, DeskApp.TEAL));
+            JButton copy = DeskApp.button("Copy invite link", DeskApp.VIOLET, DeskApp.PAPER);
             final String invite = server != null && !server.trim().isEmpty()
-                    ? "Join my Trustlink meeting from any network with code: " + code
-                    + "  (on the same Wi-Fi you can also use address " + addr + ")"
+                    ? Room.inviteText(server, code)
                     : "Join my Trustlink meeting. Address: " + addr + "  Code: " + code;
             copy.addActionListener(e -> {
                 Toolkit.getDefaultToolkit().getSystemClipboard().setContents(new StringSelection(invite), null);
-                showToast("Invite copied. Paste it to the people who should join.");
+                showToast("Invite link copied. Paste it in WhatsApp, email or chat.");
             });
             info.add(copy);
             header.add(info, BorderLayout.EAST);
@@ -282,23 +281,22 @@ final class DeskMeeting extends JFrame implements RoomClient.Listener {
 
     /** Lets people on other networks join with just the code. Runs in the background. */
     private void openToInternet() {
-        internetLabel.setText("Internet: connecting…");
+        internetLabel.setText("Connecting to the Trustlink server…");
         Thread t = new Thread(() -> {
             try {
                 hub.openToInternet(server, reason -> SwingUtilities.invokeLater(() -> {
                     if (leaving) return;
-                    internetLabel.setText("Internet: off");
-                    showToast("Internet joining stopped: " + reason);
+                    internetLabel.setText("Not connected to the Trustlink server");
+                    showToast("Connection to the Trustlink server stopped: " + reason);
                 }));
                 SwingUtilities.invokeLater(() -> {
-                    internetLabel.setText("Internet: ON · anyone with the code can join");
+                    internetLabel.setText("Ready · anyone with the link or code can join");
                     internetLabel.setForeground(DeskApp.TEAL);
                 });
             } catch (Exception e) {
                 SwingUtilities.invokeLater(() -> {
-                    internetLabel.setText("Internet: off");
-                    showToast("Could not open the meeting to the internet: " + e.getMessage()
-                            + " People on the same Wi-Fi can still join.");
+                    internetLabel.setText("Not connected to the Trustlink server");
+                    showToast("Could not reach the Trustlink server. Check the internet connection. " + e.getMessage());
                 });
             }
         }, "trustlink-open-internet");
@@ -477,7 +475,7 @@ final class DeskMeeting extends JFrame implements RoomClient.Listener {
             myId = id;
             client.sendState(share.isRunning(), audio.isMicOn(), false);
             showToast(hub != null
-                    ? "Meeting started. Click Copy and send the invite to the people who should join."
+                    ? "Meeting created. Click \"Copy invite link\" and send it to the people who should join."
                     : "You joined the meeting.");
         });
     }
